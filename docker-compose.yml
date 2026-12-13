@@ -1,0 +1,156 @@
+services:
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["ingestion"]
+    expose:
+      - "3310"
+    volumes:
+      - clamav_database:/var/lib/clamav
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: medical_rag
+      POSTGRES_USER: medical_rag
+      POSTGRES_PASSWORD: local_dev_only
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medical_rag -d medical_rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_HOST: 0.0.0.0
+      APP_PORT: ${APP_PORT:-8000}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:-local_app_only}@postgres:5432/medical_rag
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://medical_rag:local_dev_only@postgres:5432/medical_rag
+      REDIS_URL: redis://redis:6379/0
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-["http://localhost:5173"]}
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-development-only-change-before-deployment}
+      AUTH_ACCESS_TOKEN_MINUTES: ${AUTH_ACCESS_TOKEN_MINUTES:-10}
+      AUTH_REFRESH_TOKEN_DAYS: ${AUTH_REFRESH_TOKEN_DAYS:-14}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5173}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-no-reply@medical-rag.local}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      MAX_DOCUMENT_UPLOAD_BYTES: ${MAX_DOCUMENT_UPLOAD_BYTES:-52428800}
+      ALLOW_UNSCANNED_UPLOADS: ${ALLOW_UNSCANNED_UPLOADS:-false}
+      PRIVATE_OBJECT_STORAGE_DIR: /var/lib/medical-rag/private-objects
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-}
+      CLAMAV_HOST: ${CLAMAV_HOST:-clamav}
+      CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME:-nvidia/nemotron-3.5-embed-1b:free}
+      EMBEDDING_MODEL_REVISION: ${EMBEDDING_MODEL_REVISION:-20261021}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-2048}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-128}
+      EMBEDDING_MIN_REQUEST_INTERVAL_SECONDS: ${EMBEDDING_MIN_REQUEST_INTERVAL_SECONDS:-3.25}
+      EMBEDDING_REQUEST_TIMEOUT_SECONDS: ${EMBEDDING_REQUEST_TIMEOUT_SECONDS:-60}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_CHAT_MODEL: ${OPENROUTER_CHAT_MODEL:-openrouter/free}
+      RAG_TOP_K: ${RAG_TOP_K:-8}
+      RAG_CANDIDATE_LIMIT: ${RAG_CANDIDATE_LIMIT:-40}
+      RAG_RRF_K: ${RAG_RRF_K:-60}
+      RAG_MIN_RRF_SCORE: ${RAG_MIN_RRF_SCORE:-0.01}
+      RAG_CONTEXT_MAX_CHARS: ${RAG_CONTEXT_MAX_CHARS:-16000}
+      DOCUMENT_WORKER_POLL_SECONDS: ${DOCUMENT_WORKER_POLL_SECONDS:-2}
+      DOCUMENT_PROCESSING_TIMEOUT_SECONDS: ${DOCUMENT_PROCESSING_TIMEOUT_SECONDS:-1200}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:${APP_PORT:-8000}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    volumes:
+      - ./var/private-objects:/var/lib/medical-rag/private-objects
+    command:
+      - sh
+      - -c
+      - >-
+        python -m app.db.provision_app_role prepare &&
+        alembic upgrade head &&
+        python -m app.db.provision_app_role grant &&
+        unset MIGRATION_DATABASE_URL &&
+        uvicorn app.main:app --host "$$APP_HOST" --port "$$APP_PORT"
+        --log-level "$$(printf '%s' "$$LOG_LEVEL" | tr '[:upper:]' '[:lower:]')"
+
+  document-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: ingestion-worker
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:-local_app_only}@postgres:5432/medical_rag
+      PRIVATE_OBJECT_STORAGE_DIR: /var/lib/medical-rag/private-objects
+      MAX_DOCUMENT_UPLOAD_BYTES: ${MAX_DOCUMENT_UPLOAD_BYTES:-52428800}
+      ALLOW_UNSCANNED_UPLOADS: ${ALLOW_UNSCANNED_UPLOADS:-false}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME:-nvidia/nemotron-3.5-embed-1b:free}
+      EMBEDDING_MODEL_REVISION: ${EMBEDDING_MODEL_REVISION:-20261021}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-2048}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-128}
+      EMBEDDING_MIN_REQUEST_INTERVAL_SECONDS: ${EMBEDDING_MIN_REQUEST_INTERVAL_SECONDS:-3.25}
+      EMBEDDING_REQUEST_TIMEOUT_SECONDS: ${EMBEDDING_REQUEST_TIMEOUT_SECONDS:-60}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      DOCUMENT_WORKER_POLL_SECONDS: ${DOCUMENT_WORKER_POLL_SECONDS:-2}
+      DOCUMENT_PROCESSING_TIMEOUT_SECONDS: ${DOCUMENT_PROCESSING_TIMEOUT_SECONDS:-1200}
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./var/private-objects:/var/lib/medical-rag/private-objects
+
+  test:
+    profiles: ["test"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: test
+    environment:
+      MEDICAL_RAG_TEST_DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:-local_app_only}@postgres:5432/medical_rag
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  clamav_database:
