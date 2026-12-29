@@ -1,5 +1,7 @@
 ﻿# Security and Privacy Architecture
 
+See the [Phase 13 validation report](SECURITY_AND_MEDICAL_SAFETY.md) for tested controls and remaining deployment work.
+
 **Status:** Stage 0 architecture accepted; Stage 2 authentication controls implemented, with production privacy and identity-provider choices still pending.  
 **Initial data scope:** Approved medical knowledge documents only; no patient records or patient-identifying data.
 

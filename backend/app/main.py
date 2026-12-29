@@ -13,17 +13,22 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from app.api.v1.router import api_router
 from app.auth.email import EmailSender
+from app.cache.rag_cache import RagCache
 from app.cache.redis_client import create_redis_client
 from app.core.config import Settings, get_settings
 from app.core.exceptions import install_exception_handlers
 from app.core.logging import configure_logging, elapsed_milliseconds, request_id_context
+from app.core.telemetry import Monitor, Trace, current
 from app.db.session import Database
 from app.documents.safety import ClamAvScanner
 from app.documents.storage import create_object_storage
 from app.rag.service import RagService
 
 logger = logging.getLogger(__name__)
-REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# Only opaque UUIDs may be copied from client headers to logs and audit records.
+REQUEST_ID_PATTERN = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", re.I
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -42,6 +47,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 database = Database(app_settings)
             if app_settings.redis_url is not None:
                 redis_client = create_redis_client(app_settings)
+                if app_settings.rag_cache_questions:
+                    rag_service.cache = RagCache(redis_client, app_settings)
             application.state.database = database
             application.state.redis = redis_client
             yield
@@ -63,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.database = None
     application.state.redis = None
+    application.state.monitor = Monitor()
     application.state.settings = app_settings
     application.state.rag_service = rag_service
     application.state.email_sender = EmailSender(app_settings)
@@ -88,7 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "X-Request-ID",
             "X-CSRF-Token",
         ],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "X-Trace-ID"],
         max_age=600,
     )
     install_exception_handlers(application)
@@ -100,22 +108,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request_id = supplied_id if REQUEST_ID_PATTERN.fullmatch(supplied_id) else str(uuid4())
         request.state.request_id = request_id
         context_token = request_id_context.set(request_id)
+        trace = Trace()
+        trace_token = current.set(trace)
         start_time = time.perf_counter()
         try:
             response = await call_next(request)
+            trace.status = response.status_code
             response.headers["X-Request-ID"] = request_id
+            response.headers["X-Trace-ID"] = trace.trace_id
+            response.headers.setdefault("Cache-Control", "no-store")
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Referrer-Policy"] = "no-referrer"
             logger.info(
                 "http_request",
                 extra={
                     "method": request.method,
-                    "path": request.url.path,
+                    "path": getattr(request.scope.get("route"), "path", "unmatched"),
+                    "trace_id": trace.trace_id,
                     "status_code": response.status_code,
                     "duration_ms": elapsed_milliseconds(start_time),
                 },
             )
             return response
         finally:
+            current.reset(trace_token)
             request_id_context.reset(context_token)
+            hospital = getattr(request.state, "hospital_id", None)
+            path = getattr(request.scope.get("route"), "path", "")
+            if hospital and path != "/api/v1/operations":
+                trace.duration_ms = elapsed_milliseconds(start_time)
+                application.state.monitor.record(hospital, trace)
 
     return application
 

@@ -27,6 +27,7 @@ def _hit(chunk_id: UUID) -> RetrievedChunk:
         page_number=4,
         section_title="Example section",
         knowledge_base_id=uuid4(),
+        cosine_similarity=0.8,
         rrf_score=0.02,
         dense_rank=1,
         keyword_rank=2,
@@ -104,6 +105,8 @@ def test_empty_scope_short_circuits_without_database_access() -> None:
             membership_id=uuid4(),
             knowledge_base_ids=[],
             query_text="query",
+            embedding_model="test",
+            embedding_revision=None,
             query_embedding=[0.0] * 2048,
         )
     )

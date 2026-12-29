@@ -102,3 +102,15 @@ def test_openrouter_requires_an_api_key_before_sending_requests() -> None:
     finally:
         client.close()
     assert error.value.code == "embedding_provider_not_configured"
+
+
+@pytest.mark.parametrize("kind", ["query", "passage"])
+def test_safety_checks_entire_embedding_input_before_any_http(kind: str) -> None:
+    adapter, client = make_adapter(
+        lambda _request: pytest.fail("unexpected provider call"), batch_size=1
+    )
+    try:
+        with pytest.raises(DocumentProcessingError, match="content_safety_blocked"):
+            adapter.embed(["First safe example", "Patient ID: synthetic"], input_type=kind)
+    finally:
+        client.close()

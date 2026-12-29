@@ -1,6 +1,6 @@
 # RAG, Ingestion, Caching, and Medical Safety Design
 
-**Status:** Stage 5 implementation in progress; stateless development chat path implemented, evaluation and database-backed retrieval verification remain
+**Status** - See the [Phase 7 implementation walkthrough](RAG_IMPLEMENTATION.md) for current behavior. PostgreSQL retrieval tests passed. Evaluation and threshold calibration remain pending.
 **Initial scope:** Answers grounded in approved hospital reference documents only.
 
 ## Document ingestion
@@ -63,9 +63,9 @@ Authorization occurs before every cache read. The model never chooses a hospital
 - Keep retrieval adapters/configuration replaceable. Compare chunking, retrieval, and reranking alternatives against a versioned baseline.
 - No authorized evidence or insufficient evidence means abstain. Do not fall back to unsupported model knowledge for knowledge-base questions.
 
-The Stage 5 backend queries dense and PostgreSQL full-text candidates after hospital, membership grant, active knowledge base, current approved version, and validity-date filters, then combines ranks with RRF. Before query embedding, the service verifies each selected KB is active and granted, so unauthorized selectors do not send query text to the external embedding provider. Citation IDs must resolve to the current retrieved passage set. An authenticated stateless chat route and frontend are implemented for development/test use. A PostgreSQL-backed retrieval integration test now covers dense/keyword fusion and excludes an ungranted KB; it still needs to be run against the isolated migrated test DB. The updated SciFact benchmark attempt was rate-limited by OpenRouter and produced no report.
+The Stage 5 backend queries dense and PostgreSQL full-text candidates after hospital, membership grant, active knowledge base, current approved version, and validity-date filters, then combines ranks with RRF. Before query embedding, the service verifies each selected KB is active and granted, so unauthorized selectors do not send query text to the external embedding provider. Citation IDs must resolve to the current retrieved passage set. An authenticated chat route with optional saved history and frontend are implemented for development/test use. A PostgreSQL-backed retrieval integration test now covers dense/keyword fusion and excludes an ungranted KB. It passed against an isolated migrated test database. The updated SciFact benchmark attempt was rate-limited by OpenRouter and produced no report.
 
-Question screening is a small heuristic development guard, not a validated clinical classifier or a substitute for independent input/output safety controls. The chat route blocks its external model path outside development/test, and the UI warns that questions and retrieved passages go to an external provider. Use public or synthetic content only. Conversation history, caching, and streaming are not implemented.
+The [local guardrails](RAG_IMPLEMENTATION.md#medical-safety-boundaries) screen questions, document text, evidence and output. Clinical validation remains pending. The chat route blocks its external model path outside development/test, and the UI warns that questions and retrieved passages go to an external provider. Use public or synthetic content only. Conversation history is opt-in. Caching and streaming remain unimplemented.
 
 ### Development embedding provider
 
@@ -75,7 +75,7 @@ Development and test workers use OpenRouter's `nvidia/nemotron-3.5-embed-1b:free
 
 - Keep prompt templates versioned. State that evidence is untrusted reference content, prohibit following embedded instructions, and require uncertainty/limitations where evidence is missing or conflicting.
 - Prohibit independent diagnosis or prescribing; distinguish documented facts from interpretation.
-- Require structured Pydantic validation. The model returns answer and candidate chunk references; backend citation resolution uses only retrieved authorized chunks and authoritative metadata.
+- Require structured Pydantic validation. The model selects verbatim claims and chunk IDs. The server verifies each against packed evidence and builds the answer using only accepted excerpts and authoritative metadata.
 - Reject citations that do not resolve, point to a non-retrieved chunk, or fail source/page/section checks. Frontend displays only server-validated metadata.
 - Output validation checks format, citation integrity, unsupported/dangerous recommendations, privacy leakage, and professional tone. Guardrails are independent backend services, not prompt-only.
 

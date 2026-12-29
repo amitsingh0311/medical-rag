@@ -13,6 +13,9 @@ from app.auth.dependencies import set_hospital_context
 from app.auth.models import Hospital
 from app.core.config import Settings, get_settings
 from app.db.session import Database
+from app.documents.chunking import structured_chunks
+from app.documents.embeddings import LOCAL_MODEL, create_embedder, runtime
+from app.documents.heartbeat import pulse
 from app.documents.models import (
     Document,
     DocumentChunk,
@@ -21,15 +24,13 @@ from app.documents.models import (
 )
 from app.documents.processing import (
     DocumentProcessingError,
-    OpenRouterEmbeddingAdapter,
-    chunk_blocks,
     extract_document,
 )
 from app.documents.storage import ObjectStorage, create_object_storage
+from app.rag.safety import blocked_document, blocked_reference
 
 logger = logging.getLogger("app.documents.worker")
 STALE_JOB_LEASE = timedelta(hours=3)
-MAX_CHUNKS_PER_VERSION = 10_000
 
 
 def validate_embedding_runtime(settings: Settings) -> None:
@@ -37,6 +38,8 @@ def validate_embedding_runtime(settings: Settings) -> None:
 
     if settings.app_env not in {"development", "test"}:
         raise RuntimeError("OpenRouter free embeddings are restricted to development and test")
+    if settings.embedding_model_name == LOCAL_MODEL:
+        return
     if not settings.openrouter_api_key or not settings.openrouter_api_key.get_secret_value():
         raise RuntimeError("OPENROUTER_API_KEY is required by the development document worker")
 
@@ -53,20 +56,12 @@ class DocumentWorker:
             endpoint_url=settings.object_storage_endpoint,
             region_name=settings.object_storage_region,
         )
-        self.embedder = OpenRouterEmbeddingAdapter(
-            model_name=settings.embedding_model_name,
-            revision=settings.embedding_model_revision,
-            api_key=settings.openrouter_api_key,
-            base_url=settings.openrouter_base_url,
-            dimensions=settings.embedding_dimensions,
-            batch_size=settings.embedding_batch_size,
-            min_request_interval_seconds=settings.embedding_min_request_interval_seconds,
-            timeout_seconds=settings.embedding_request_timeout_seconds,
-        )
+        self.embedder = create_embedder(settings)
 
     async def run_forever(self) -> None:
         while True:
             worked = await self.run_once()
+            pulse(self.settings.document_worker_poll_seconds + 45)
             if not worked:
                 await asyncio.sleep(self.settings.document_worker_poll_seconds)
 
@@ -82,6 +77,7 @@ class DocumentWorker:
             if claimed is None:
                 continue
             job_id, version_id, document_id = claimed
+            pulse(self.settings.document_processing_timeout_seconds + 45)
             try:
                 await asyncio.wait_for(
                     self._process(hospital_id, job_id, version_id, document_id),
@@ -223,19 +219,31 @@ class DocumentWorker:
 
             content = await asyncio.to_thread(self.storage.read, storage_key)
             blocks = await asyncio.to_thread(extract_document, content, filename)
-            chunks = chunk_blocks(blocks)
-            if len(chunks) > MAX_CHUNKS_PER_VERSION:
-                raise DocumentProcessingError("document_chunk_limit")
+            if await asyncio.to_thread(blocked_document, (block.text for block in blocks)):
+                raise DocumentProcessingError("content_safety_blocked")
+            chunks = await asyncio.to_thread(
+                structured_chunks,
+                blocks,
+                topic_lines=(
+                    self.settings.rag_answer_mode == "local"
+                    and self.settings.rag_notice_floor is not None
+                    and self.settings.embedding_model_name == LOCAL_MODEL
+                ),
+            )
+            unique = list(dict.fromkeys(chunk.content for chunk in chunks))
+            if await asyncio.to_thread(any, (blocked_reference(item) for item in unique)):
+                raise DocumentProcessingError("content_safety_blocked")
             vectors: list[list[float]] = []
-            for offset in range(0, len(chunks), 32):
-                batch = [chunk.content for chunk in chunks[offset : offset + 32]]
+            for offset in range(0, len(unique), 32):
+                batch = unique[offset : offset + 32]
                 vectors.extend(await asyncio.to_thread(self.embedder.embed, batch))
-            if len(vectors) != len(chunks):
+            if len(vectors) != len(unique):
                 raise DocumentProcessingError("embedding_invalid_output")
             if vectors and (
                 not vectors[0] or any(len(vector) != len(vectors[0]) for vector in vectors)
             ):
                 raise DocumentProcessingError("embedding_invalid_dimensions")
+            by_content = dict(zip(unique, vectors, strict=True))
             if [chunk.index for chunk in chunks] != list(range(len(chunks))):
                 raise DocumentProcessingError("index_validation_failed")
 
@@ -268,11 +276,14 @@ class DocumentWorker:
                             content=chunk.content,
                             page_number=chunk.page_number,
                             section_title=chunk.section_title,
-                            embedding=vector,
+                            embedding=by_content[chunk.content],
+                            parent_content=chunk.parent_content,
+                            token_count=chunk.token_count,
+                            text_quality=chunk.text_quality,
                             embedding_model=self.embedder.model_name,
                             embedding_revision=self.embedder.revision,
                         )
-                        for chunk, vector in zip(chunks, vectors, strict=True)
+                        for chunk in chunks
                     ]
                 )
                 await session.flush()
@@ -329,8 +340,9 @@ class DocumentWorker:
                 await session.rollback()
                 return
             job.safe_error_code = code[:80]
-            job.completed_at = datetime.now(UTC) if job.attempts >= job.max_attempts else None
-            job.status = "failed" if job.attempts >= job.max_attempts else "queued"
+            terminal = code == "content_safety_blocked" or job.attempts >= job.max_attempts
+            job.completed_at = datetime.now(UTC) if terminal else None
+            job.status = "failed" if terminal else "queued"
             if job.status == "failed":
                 version = await session.scalar(
                     select(DocumentVersion).where(
@@ -357,6 +369,8 @@ class DocumentWorker:
 async def main() -> None:
     settings = get_settings()
     validate_embedding_runtime(settings)
+    if settings.embedding_model_name == LOCAL_MODEL:
+        runtime()
     database = Database(settings)
     worker = DocumentWorker(settings, database)
     try:

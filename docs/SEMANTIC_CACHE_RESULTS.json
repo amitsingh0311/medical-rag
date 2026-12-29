@@ -1,0 +1,89 @@
+{
+  "binary": [
+    {
+      "cutoff": 0.8,
+      "queries": 60,
+      "hits": 19,
+      "wrong": 17
+    },
+    {
+      "cutoff": 0.9,
+      "queries": 60,
+      "hits": 18,
+      "wrong": 16
+    },
+    {
+      "cutoff": 0.95,
+      "queries": 60,
+      "hits": 18,
+      "wrong": 16
+    },
+    {
+      "cutoff": 0.99,
+      "queries": 60,
+      "hits": 18,
+      "wrong": 16
+    },
+    {
+      "cutoff": 1.0,
+      "queries": 60,
+      "hits": 18,
+      "wrong": 16
+    }
+  ],
+  "minilm": [
+    {
+      "cutoff": 0.8,
+      "queries": 60,
+      "hits": 23,
+      "wrong": 18
+    },
+    {
+      "cutoff": 0.9,
+      "queries": 60,
+      "hits": 11,
+      "wrong": 9
+    },
+    {
+      "cutoff": 0.95,
+      "queries": 60,
+      "hits": 2,
+      "wrong": 0
+    },
+    {
+      "cutoff": 0.99,
+      "queries": 60,
+      "hits": 2,
+      "wrong": 0
+    },
+    {
+      "cutoff": 1.0,
+      "queries": 60,
+      "hits": 0,
+      "wrong": 0
+    }
+  ],
+  "contrasts": [
+    {
+      "change": "negation",
+      "similarity": 0.97338
+    },
+    {
+      "change": "direction",
+      "similarity": 0.99169
+    },
+    {
+      "change": "reference",
+      "similarity": 0.92448
+    },
+    {
+      "change": "time",
+      "similarity": 0.96482
+    },
+    {
+      "change": "exception",
+      "similarity": 0.88934
+    }
+  ],
+  "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+}

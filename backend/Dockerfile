@@ -27,11 +27,19 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
 
 CMD ["sh", "-c", "uvicorn app.main:app --host \"$APP_HOST\" --port \"$APP_PORT\" --log-level \"$(printf '%s' \"$LOG_LEVEL\" | tr '[:upper:]' '[:lower:]')\""]
 
+FROM base AS rerank-api
+
+USER root
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0" \
+    && pip install --no-cache-dir ".[rerank]"
+USER appuser
+
 FROM base AS ingestion-worker
 
 USER root
 RUN pip install --no-cache-dir ".[ingestion]"
 USER appuser
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=3 CMD ["python", "-m", "app.documents.heartbeat"]
 CMD ["python", "-m", "app.documents.worker"]
 
 FROM base AS test
@@ -39,7 +47,7 @@ FROM base AS test
 USER root
 COPY tests ./tests
 COPY scripts ./scripts
-RUN pip install --no-cache-dir ".[dev]"
+RUN pip install --no-cache-dir ".[dev,ingestion]"
 
 USER appuser
 CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "tests", "-q"]

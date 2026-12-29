@@ -1,0 +1,130 @@
+[
+  {
+    "simulated_delay_ms_per_adapter": 0,
+    "runs": {
+      "disabled": {
+        "embedding_calls": 50,
+        "generation_calls": 50,
+        "all": {
+          "count": 50,
+          "mean_ms": 14.86,
+          "p95_ms": 20.81
+        },
+        "hits": {
+          "count": 0,
+          "mean_ms": null,
+          "p95_ms": null
+        },
+        "misses": {
+          "count": 50,
+          "mean_ms": 14.86,
+          "p95_ms": 20.81
+        }
+      },
+      "process_local": {
+        "embedding_calls": 10,
+        "generation_calls": 10,
+        "all": {
+          "count": 50,
+          "mean_ms": 22.0,
+          "p95_ms": 47.97
+        },
+        "hits": {
+          "count": 40,
+          "mean_ms": 23.05,
+          "p95_ms": 47.97
+        },
+        "misses": {
+          "count": 10,
+          "mean_ms": 17.78,
+          "p95_ms": 22.03
+        }
+      },
+      "shared": {
+        "embedding_calls": 5,
+        "generation_calls": 5,
+        "all": {
+          "count": 50,
+          "mean_ms": 20.18,
+          "p95_ms": 25.36
+        },
+        "hits": {
+          "count": 45,
+          "mean_ms": 19.52,
+          "p95_ms": 25.22
+        },
+        "misses": {
+          "count": 5,
+          "mean_ms": 26.1,
+          "p95_ms": 37.14
+        }
+      }
+    },
+    "redis_used_bytes_delta": 73984,
+    "redis_evictions_delta": 0
+  },
+  {
+    "simulated_delay_ms_per_adapter": 25,
+    "runs": {
+      "disabled": {
+        "embedding_calls": 50,
+        "generation_calls": 50,
+        "all": {
+          "count": 50,
+          "mean_ms": 76.16,
+          "p95_ms": 79.1
+        },
+        "hits": {
+          "count": 0,
+          "mean_ms": null,
+          "p95_ms": null
+        },
+        "misses": {
+          "count": 50,
+          "mean_ms": 76.16,
+          "p95_ms": 79.1
+        }
+      },
+      "process_local": {
+        "embedding_calls": 10,
+        "generation_calls": 10,
+        "all": {
+          "count": 50,
+          "mean_ms": 27.07,
+          "p95_ms": 78.71
+        },
+        "hits": {
+          "count": 40,
+          "mean_ms": 14.27,
+          "p95_ms": 17.0
+        },
+        "misses": {
+          "count": 10,
+          "mean_ms": 78.26,
+          "p95_ms": 79.82
+        }
+      },
+      "shared": {
+        "embedding_calls": 5,
+        "generation_calls": 5,
+        "all": {
+          "count": 50,
+          "mean_ms": 21.96,
+          "p95_ms": 78.11
+        },
+        "hits": {
+          "count": 45,
+          "mean_ms": 15.68,
+          "p95_ms": 19.19
+        },
+        "misses": {
+          "count": 5,
+          "mean_ms": 78.5,
+          "p95_ms": 80.2
+        }
+      }
+    },
+    "redis_used_bytes_delta": -208,
+    "redis_evictions_delta": 0
+  }
+]

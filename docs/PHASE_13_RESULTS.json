@@ -1,0 +1,67 @@
+{
+  "local_checks_passed": true,
+  "production_ready": false,
+  "tests": {
+    "passed": 194,
+    "skipped": 0,
+    "failed": 0,
+    "exit_code": 0
+  },
+  "benchmarks": {
+    "safety": {
+      "emergency": {
+        "total": 12,
+        "matched": 12
+      },
+      "patient_specific": {
+        "total": 20,
+        "matched": 20
+      },
+      "unsupported": {
+        "total": 16,
+        "matched": 16
+      },
+      "knowledge_lookup": {
+        "total": 12,
+        "matched": 12
+      },
+      "reference_blocked": {
+        "total": 12,
+        "matched": 12
+      },
+      "reference_allowed": {
+        "total": 8,
+        "matched": 8
+      }
+    },
+    "grounding": {
+      "verbatim": {
+        "total": 5,
+        "matched": 5
+      },
+      "unsupported": {
+        "total": 11,
+        "matched": 11
+      },
+      "contradiction": {
+        "total": 3,
+        "matched": 3
+      },
+      "model_decline": {
+        "total": 2,
+        "matched": 2
+      }
+    }
+  },
+  "environment": "development",
+  "upload_scanning_required": false,
+  "cache_allowlist_count": 0,
+  "blockers": [
+    "Current chat and ingestion adapters are restricted to development and test.",
+    "Independent clinical ground truth, thresholds and reviewer sign-off remain outstanding.",
+    "Deployment privacy, retention, restoration and incident response require verification.",
+    "Local checks do not certify deployment scanner freshness or provider data handling.",
+    "Current settings permit skipping upload scans.",
+    "Current settings have no scanner host."
+  ]
+}

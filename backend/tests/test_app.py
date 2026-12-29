@@ -179,6 +179,22 @@ def test_unexpected_error_does_not_leak_exception_message() -> None:
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get("/api/v1/test/unexpected")
 
+    assert response.headers["cache-control"] == "no-store"
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"
     assert "sensitive internal detail" not in response.text
+
+
+def test_private_headers_and_opaque_correlation_ids() -> None:
+    from uuid import uuid4
+
+    opaque = str(uuid4())
+    with TestClient(create_app(make_settings())) as client:
+        response = client.get("/api/v1/health/live", headers={"X-Request-ID": opaque})
+        assert response.headers["x-request-id"] == opaque
+        denied = client.get("/api/v1/operations", headers={"X-Request-ID": "example_identifier"})
+        assert denied.status_code in {401, 503}
+        assert denied.headers["x-request-id"] != "example_identifier"
+        assert denied.headers["cache-control"] == "no-store"
+        assert denied.headers["x-content-type-options"] == "nosniff"
+        assert denied.headers["referrer-policy"] == "no-referrer"

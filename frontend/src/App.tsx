@@ -1,4 +1,4 @@
-﻿import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+﻿import { lazy, Suspense, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -66,9 +66,10 @@ const navItems: NavItem[] = [
   { label: 'History', to: '/app/history', icon: History, permission: 'chat.use', group: 'WORKSPACE' },
   { label: 'Knowledge base', to: '/app/knowledge', icon: BookOpen, permission: 'knowledge_base.read', group: 'LIBRARY' },
   { label: 'Documents', to: '/app/documents', icon: FileText, permission: 'document.read', group: 'LIBRARY' },
+  { label: 'Answer feedback', to: '/app/feedback', icon: Activity, permission: 'feedback.review', group: 'ADMINISTRATION' },
   { label: 'User management', to: '/app/users', icon: Users, permission: 'membership.read', group: 'ADMINISTRATION' },
   { label: 'Hospital settings', to: '/app/settings/hospital', icon: Hospital, permission: 'hospital.read', group: 'ADMINISTRATION' },
-  { label: 'Usage analytics', to: '/app/analytics', icon: Activity, group: 'ADMINISTRATION' },
+  { label: 'Usage analytics', to: '/app/analytics', icon: Activity, permission: 'hospital.settings.manage', group: 'ADMINISTRATION' },
   { label: 'Evaluation', to: '/app/evaluation', icon: ShieldCheck, group: 'ADMINISTRATION' },
   { label: 'Platform hospitals', to: '/app/platform', icon: Building2, group: 'PLATFORM', platform: true },
 ];
@@ -117,10 +118,36 @@ function AccountDocuments() {
 function PageHeading({ eyebrow, title, subtitle, action }: { eyebrow: string; title: string; subtitle: string; action?: React.ReactNode }) { return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>; }
 function Dashboard({ account }: { account: Account }) {
   const active = account.memberships.find((m) => m.hospital_id === useWorkspace.getState().hospitalId) ?? account.memberships[0];
-  return <><PageHeading eyebrow="WORKSPACE OVERVIEW" title="Good day" subtitle={`Welcome to ${active?.hospital_name ?? 'your workspace'}. Your hospital knowledge workspace is ready.`}/><div className="welcome-card"><div className="welcome-content"><div className="welcome-badge"><Sparkles size={14}/> A calmer way to find guidance</div><h2>Start with trusted knowledge.</h2><p>When your hospital's knowledge services are ready, this is where you'll ask questions and explore approved sources.</p><div className="welcome-meta"><span><ShieldCheck size={15}/> Hospital scoped</span><span><Check size={15}/> Authorized access</span></div></div><div className="welcome-graphic"><div className="graphic-circle"><BookOpen size={39}/></div><div className="graphic-orbit g-orbit-a"/><div className="graphic-orbit g-orbit-b"/><span className="graphic-spark spark-a">*</span><span className="graphic-spark spark-b">*</span></div></div><div className="section-title-row"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>What's available</h2></div><span className="quiet-status"><span className="online-dot"/> Account connected</span></div><div className="feature-grid"><div className="feature-card"><span className="feature-icon teal"><MessageCircle size={19}/></span><div><h3>Medical chat</h3><p>Evidence grounded answers will be available when the chat service is implemented.</p></div><span className="status-pill planned">Coming soon</span></div><div className="feature-card"><span className="feature-icon blue"><FileText size={19}/></span><div><h3>Knowledge library</h3><p>Approved hospital documents will appear once document services are available.</p></div><span className="status-pill planned">Coming soon</span></div><div className="feature-card"><span className="feature-icon violet"><Activity size={19}/></span><div><h3>Workspace insights</h3><p>Usage reporting will follow the analytics backend stage.</p></div><span className="status-pill planned">Coming soon</span></div></div></>;
+  return <><PageHeading eyebrow="WORKSPACE OVERVIEW" title="Good day" subtitle={`Welcome to ${active?.hospital_name ?? 'your workspace'}. Your hospital knowledge workspace is ready.`}/><div className="welcome-card"><div className="welcome-content"><div className="welcome-badge"><Sparkles size={14}/> A calmer way to find guidance</div><h2>Start with trusted knowledge.</h2><p>When your hospital's knowledge services are ready, this is where you'll ask questions and explore approved sources.</p><div className="welcome-meta"><span><ShieldCheck size={15}/> Hospital scoped</span><span><Check size={15}/> Authorized access</span></div></div><div className="welcome-graphic"><div className="graphic-circle"><BookOpen size={39}/></div><div className="graphic-orbit g-orbit-a"/><div className="graphic-orbit g-orbit-b"/><span className="graphic-spark spark-a">*</span><span className="graphic-spark spark-b">*</span></div></div><div className="section-title-row"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>What's available</h2></div><span className="quiet-status"><span className="online-dot"/> Account connected</span></div><div className="feature-grid"><div className="feature-card"><span className="feature-icon teal"><MessageCircle size={19}/></span><div><h3>Medical chat</h3><p>Evidence grounded answers will be available when the chat service is implemented.</p></div><span className="status-pill planned">Coming soon</span></div><div className="feature-card"><span className="feature-icon blue"><FileText size={19}/></span><div><h3>Knowledge library</h3><p>Approved hospital documents will appear once document services are available.</p></div><span className="status-pill planned">Coming soon</span></div><div className="feature-card"><span className="feature-icon violet"><Activity size={19}/></span><div><h3>Workspace insights</h3><p>Hospital administrators can inspect latency, provider usage and document jobs.</p></div>{active?.permissions.includes('hospital.settings.manage') && <Link className="text-button" to="/app/analytics">View analytics</Link>}</div></div></>;
 }
 
 function Unavailable({ title, subtitle, icon: Icon, reason }: { title: string; subtitle: string; icon: typeof LayoutDashboard; reason: string }) { return <><PageHeading eyebrow="WORKSPACE" title={title} subtitle={subtitle}/><div className="empty-feature"><div className="empty-illustration"><div className="illustration-ring ring-large"/><div className="illustration-ring ring-small"/><div className="illustration-icon"><Icon size={27}/></div><span className="illustration-star">*</span><span className="illustration-dot"/></div><span className="status-pill planned">Not available yet</span><h2>This space is being prepared</h2><p>{reason}</p><Link className="button secondary" to="/app"><ArrowLeft size={15}/> Back to overview</Link></div></>; }
+
+const OperationsPage = lazy(() => import('./OperationsPage'));
+
+function OperationsRoute() {
+  const account = useContext(AccountContext);
+  const hospital = useWorkspace((state) => state.hospitalId);
+  const member = account?.memberships.find((item) => item.hospital_id === hospital);
+  if (!hospital || !member?.permissions.includes('hospital.settings.manage')) {
+    return <p role="alert">Hospital administrator access is required.</p>;
+  }
+  return <Suspense fallback={<p role="status">Loading analytics...</p>}>
+    <OperationsPage key={account?.id + '/' + hospital} owner={account?.id ?? ''} hospital={hospital}/>
+  </Suspense>;
+}
+
+const FeedbackPage = lazy(() => import('./FeedbackPage'));
+
+function FeedbackRoute() {
+  const account = useContext(AccountContext);
+  const hospital = useWorkspace((state) => state.hospitalId);
+  const member = account?.memberships.find((item) => item.hospital_id === hospital);
+  if (!hospital || !member?.permissions.includes('feedback.review')) {
+    return <p role="alert">Feedback review permission is required.</p>;
+  }
+  return <Suspense fallback={<p role="status">Loading reviews...</p>}><FeedbackPage key={account?.id + '/' + hospital} owner={account?.id ?? ''} hospital={hospital}/></Suspense>;
+}
 
 function MedicalChatRoute() {
   const account = useContext(AccountContext);
@@ -129,7 +156,7 @@ function MedicalChatRoute() {
   if (!membership?.permissions.includes('chat.use') || !membership.permissions.includes('knowledge_base.read')) {
     return <Unavailable title="Medical chat" subtitle="Grounded answers from your hospital’s approved knowledge" icon={MessageCircle} reason="Your current membership does not include permission to use chat and read a knowledge base."/>;
   }
-  return <ChatPage/>;
+  return <ChatPage canPreview={membership.permissions.includes("document.read")} key={account?.id + "/" + hospitalId} ownerId={account?.id ?? ""}/>;
 }
 
 function UsersPage() {
@@ -187,12 +214,13 @@ export default function App() {
     <Route path="/app" element={<RequireAuth/>}>
       <Route index element={<AccountDashboard/>}/>
       <Route path="chat" element={<MedicalChatRoute/>}/>
-      <Route path="history" element={<Unavailable title="Conversation history" subtitle="Return to your saved knowledge conversations" icon={History} reason="Conversation services are not available yet. Your history will appear here when the backend is ready."/>}/>
+      <Route path="feedback" element={<FeedbackRoute/>}/>
+      <Route path="history" element={<MedicalChatRoute/>}/>
       <Route path="knowledge" element={<Navigate to="/app/documents" replace/>}/>
       <Route path="documents" element={<AccountDocuments/>}/>
       <Route path="users" element={<UsersPage/>}/>
       <Route path="settings/hospital" element={<HospitalSettings/>}/>
-      <Route path="analytics" element={<Unavailable title="Usage analytics" subtitle="Understand activity across your workspace" icon={Activity} reason="Analytics services are not available yet. No sample metrics are shown."/>}/>
+      <Route path="analytics" element={<OperationsRoute/>}/>
       <Route path="evaluation" element={<Unavailable title="Feedback & evaluation" subtitle="Review answer quality and evaluation runs" icon={ShieldCheck} reason="Evaluation services arrive in a later backend stage. No evaluation data has been requested."/>}/>
       <Route path="platform" element={<PlatformHospitals/>}/>
       <Route path="profile" element={<AccountProfile/>}/>

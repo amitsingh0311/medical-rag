@@ -401,12 +401,14 @@ async def upload_document(
             review_date=review_date,
             expires_at=expires_at,
         )
+        db.add(version)
+        await db.flush()
         job = DocumentProcessingJob(
             hospital_id=hospital_id,
             document_version_id=version_id,
             idempotency_key=job_key,
         )
-        db.add_all([version, job])
+        db.add(job)
         await db.flush()
         await record_audit(
             db,
@@ -647,14 +649,16 @@ async def upload_document_version(
             review_date=review_date,
             expires_at=expires_at,
         )
+        db.add(version)
+        if document.status != "ready":
+            document.status = "pending"
+        await db.flush()
         job = DocumentProcessingJob(
             hospital_id=hospital_id,
             document_version_id=version_id,
             idempotency_key=job_key,
         )
-        db.add_all([version, job])
-        if document.status != "ready":
-            document.status = "pending"
+        db.add(job)
         await db.flush()
         await record_audit(
             db,
@@ -1006,10 +1010,27 @@ async def download_document_version(
     await set_actor_context(db, membership.user_id)
     await set_hospital_context(db, membership.hospital_id)
     document = await _granted_document(db, membership, document_id)
-    if document is None or document.status == "archived":
+    if document is None or document.status != "ready" or document.current_version != version_number:
         raise HTTPException(status_code=404, detail="Document not found")
-    version, _job = await _version_job(db, document, version_number)
-    if version is None or version.approval_status != "approved":
+    now = datetime.now(UTC)
+    version = await db.scalar(
+        select(DocumentVersion)
+        .join(
+            KnowledgeBase,
+            (KnowledgeBase.id == document.knowledge_base_id)
+            & (KnowledgeBase.hospital_id == DocumentVersion.hospital_id),
+        )
+        .where(
+            DocumentVersion.hospital_id == membership.hospital_id,
+            DocumentVersion.document_id == document.id,
+            DocumentVersion.version_number == version_number,
+            DocumentVersion.approval_status == "approved",
+            KnowledgeBase.status == "active",
+            DocumentVersion.effective_date.is_(None) | (DocumentVersion.effective_date <= now),
+            DocumentVersion.expires_at.is_(None) | (DocumentVersion.expires_at > now),
+        )
+    )
+    if version is None:
         raise HTTPException(status_code=404, detail="Approved document version not found")
     storage: ObjectStorage = request.app.state.object_storage
     try:

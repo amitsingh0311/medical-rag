@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import Select, func, literal_column, select
+from sqlalchemy import Select, case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.documents.models import (
@@ -35,9 +36,11 @@ class RetrievedChunk:
     page_number: int | None
     section_title: str | None
     knowledge_base_id: UUID
+    cosine_similarity: float
     rrf_score: float
     dense_rank: int | None
     keyword_rank: int | None
+    parent_content: str | None = None
 
 
 @dataclass(frozen=True)
@@ -58,9 +61,12 @@ def reciprocal_rank_fusion(
     *,
     rrf_k: int = DEFAULT_RRF_K,
     limit: int = 10,
+    keyword_weight: float = 1.0,
 ) -> list[tuple[UUID, float, int | None, int | None]]:
     """Combine independent ranked lists without mixing incomparable raw scores."""
 
+    if not math.isfinite(keyword_weight) or keyword_weight <= 0:
+        raise ValueError("keyword_weight must be positive and finite")
     if rrf_k < 1 or limit < 1:
         raise ValueError("rrf_k and limit must be positive")
     scores: dict[UUID, float] = {}
@@ -73,7 +79,7 @@ def reciprocal_rank_fusion(
     for rank, chunk_id in enumerate(keyword_ids, start=1):
         if chunk_id not in keyword_rank:
             keyword_rank[chunk_id] = rank
-            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1 / (rrf_k + rank)
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + keyword_weight / (rrf_k + rank)
     ordered = sorted(scores, key=lambda chunk_id: (-scores[chunk_id], chunk_id.hex))
     return [
         (chunk_id, scores[chunk_id], dense_rank.get(chunk_id), keyword_rank.get(chunk_id))
@@ -195,7 +201,11 @@ async def retrieve_authorized_chunks(
     membership_id: UUID,
     knowledge_base_ids: Sequence[UUID],
     query_text: str,
+    keyword_variants: Sequence[str] = (),
+    keyword_weight: float = 1.0,
     query_embedding: list[float],
+    embedding_model: str,
+    embedding_revision: str | None,
     limit: int = 8,
     candidate_limit: int = 40,
     rrf_k: int = DEFAULT_RRF_K,
@@ -218,27 +228,44 @@ async def retrieve_authorized_chunks(
         knowledge_base_ids=knowledge_base_ids,
         now=retrieved_at,
     )
-    distance = DocumentChunk.embedding.cosine_distance(query_embedding)
-    dense_rows = (await session.execute(base.order_by(distance.asc()).limit(candidate_limit))).all()
+    # CASE protects the distance operator even if PostgreSQL reorders predicates.
+    compatible = (
+        (DocumentChunk.embedding_model == embedding_model)
+        & (DocumentChunk.embedding_revision == embedding_revision)
+        & (func.vector_dims(DocumentChunk.embedding) == len(query_embedding))
+    )
+    distance = case((compatible, DocumentChunk.embedding.cosine_distance(query_embedding)))
+    base = base.where(compatible).add_columns(distance.label("cosine_distance"))
+    dense_rows = (
+        await session.execute(
+            base.order_by(distance.asc(), DocumentChunk.id.asc()).limit(candidate_limit)
+        )
+    ).all()
 
     search_vector = literal_column("document_chunks.search_vector")
     query = func.plainto_tsquery("english", normalized_query)
+    literal_match = search_vector.op("@@")(query)
+    for variant in keyword_variants[:5]:
+        query = query.op("||")(func.plainto_tsquery("english", variant))
     rank = func.ts_rank_cd(search_vector, query)
+    order = [rank.desc(), DocumentChunk.id.asc()]
+    if keyword_variants:
+        order.insert(0, literal_match.desc())
     keyword_rows = (
         await session.execute(
-            base.where(search_vector.op("@@")(query))
-            .order_by(rank.desc(), DocumentChunk.id.asc())
-            .limit(candidate_limit)
+            base.where(search_vector.op("@@")(query)).order_by(*order).limit(candidate_limit)
         )
     ).all()
 
     dense_ids = [row[0].id for row in dense_rows]
     keyword_ids = [row[0].id for row in keyword_rows]
-    fused = reciprocal_rank_fusion(dense_ids, keyword_ids, rrf_k=rrf_k, limit=limit)
+    fused = reciprocal_rank_fusion(
+        dense_ids, keyword_ids, rrf_k=rrf_k, limit=limit, keyword_weight=keyword_weight
+    )
     rows_by_id = {row[0].id: row for row in [*dense_rows, *keyword_rows]}
     results: list[RetrievedChunk] = []
     for chunk_id, score, dense_position, keyword_position in fused:
-        chunk, document, version, knowledge_base = rows_by_id[chunk_id]
+        chunk, document, version, knowledge_base, raw_distance = rows_by_id[chunk_id]
         results.append(
             RetrievedChunk(
                 chunk_id=chunk.id,
@@ -247,9 +274,11 @@ async def retrieve_authorized_chunks(
                 document_title=document.title,
                 version_number=version.version_number,
                 content=chunk.content,
+                parent_content=chunk.parent_content,
                 page_number=chunk.page_number,
                 section_title=chunk.section_title,
                 knowledge_base_id=knowledge_base.id,
+                cosine_similarity=1.0 - float(raw_distance),
                 rrf_score=score,
                 dense_rank=dense_position,
                 keyword_rank=keyword_position,

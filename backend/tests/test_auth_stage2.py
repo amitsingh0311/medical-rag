@@ -59,6 +59,7 @@ ROLE_PERMISSIONS = {
         "knowledge_base.read",
         "document.manage",
         "document.read",
+        "document.approve",
     ],
     "doctor": ["hospital.read", "chat.use", "knowledge_base.read", "document.read"],
     "hospital_staff": ["hospital.read"],
@@ -325,6 +326,7 @@ def test_authorized_chat_request_is_scoped_to_selected_hospital(auth_harness: Au
         )
 
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
     assert response.json()["status"] == "abstained"
     assert service.call is not None
     body, _session, hospital_id, _membership_id = service.call
@@ -616,6 +618,12 @@ def test_stage4_knowledge_base_grants_and_document_upload_are_scoped(
         document_id = uploaded.json()["id"]
         assert uploaded.json()["processing_status"] == "queued"
         assert uploaded.json()["version"]["approval_status"] == "pending"
+        approval_before_processing = admin_client.patch(
+            f"/api/v1/documents/{uploaded.json()['id']}/versions/1/approval",
+            json={"approval_status": "approved"},
+            headers=headers,
+        )
+        assert approval_before_processing.status_code == 409
 
         repeated = admin_client.post(
             "/api/v1/documents",
@@ -666,8 +674,21 @@ def test_stage4_knowledge_base_grants_and_document_upload_are_scoped(
                         DocumentProcessingJob.hospital_id == auth_harness.hospital_a_id
                     )
                 )
+                version_jobs = (
+                    await db.execute(
+                        select(DocumentVersion.version_number, DocumentProcessingJob.id)
+                        .join(
+                            DocumentProcessingJob,
+                            (DocumentProcessingJob.hospital_id == DocumentVersion.hospital_id)
+                            & (DocumentProcessingJob.document_version_id == DocumentVersion.id),
+                        )
+                        .where(DocumentVersion.document_id == UUID(document_id))
+                        .order_by(DocumentVersion.version_number, DocumentProcessingJob.created_at)
+                    )
+                ).all()
                 assert document is not None
                 assert job_count == 3
+                assert [version_number for version_number, _job_id in version_jobs] == [1, 2, 2]
 
         asyncio.run(verify_rows())
 
@@ -829,3 +850,77 @@ def test_stage4_knowledge_base_grants_and_document_upload_are_scoped(
                 assert document is None and versions == 0
 
         asyncio.run(verify_purge())
+
+
+def test_conversation_http_permissions_and_csrf(auth_harness: AuthHarness) -> None:
+    path = "/api/v1/conversations"
+    key = f"{path}/{uuid4()}"
+    with auth_harness.open_client() as client:
+        assert client.get(path).status_code == 401
+        login(client, "admin-a@example.test", "hospital-admin-password")
+        headers = csrf_headers(client, auth_harness.hospital_a_id)
+        assert client.get(path, headers=headers).status_code == 403
+        assert client.get(key, headers=headers).status_code == 403
+    with auth_harness.open_client() as client:
+        login(client, "doctor-a@example.test", "doctor-account-password")
+        headers = csrf_headers(client, auth_harness.hospital_a_id)
+        listing = client.get(path, headers=headers)
+        assert listing.status_code == 200 and listing.json() == []
+        assert listing.headers["cache-control"] == "no-store"
+        assert client.get(key, headers=headers).status_code == 404
+        assert (
+            client.delete(
+                key, headers={"X-Hospital-ID": str(auth_harness.hospital_a_id)}
+            ).status_code
+            == 403
+        )
+        assert client.delete(key, headers=headers).status_code == 404
+
+
+def test_feedback_http_permissions_and_csrf(auth_harness: AuthHarness) -> None:
+    with auth_harness.open_client() as client:
+        login(client, "doctor-a@example.test", "doctor-account-password")
+        headers = csrf_headers(client, auth_harness.hospital_a_id)
+        path = "/api/v1/feedback"
+        assert client.get(path, headers=headers).status_code == 403
+        assert client.get(path + "/cases", headers=headers).status_code == 403
+        data = {"category": "missing", "token": "invalid"}
+        assert client.post(path, json=data, headers=headers).status_code == 404
+        assert (
+            client.post(
+                path, json=data, headers={"X-Hospital-ID": str(auth_harness.hospital_a_id)}
+            ).status_code
+            == 403
+        )
+
+
+def test_operations_authorized_scope(auth_harness: AuthHarness) -> None:
+    path = "/api/v1/operations"
+    with auth_harness.open_client() as client:
+        login(client, "doctor-a@example.test", "doctor-account-password")
+        headers = csrf_headers(client, auth_harness.hospital_a_id)
+        assert client.get(path, headers=headers).status_code == 403
+        result = client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"question": "MRN 123456, next steps?", "knowledge_base_ids": [str(uuid4())]},
+        )
+        assert result.status_code == 200
+        trace = result.headers["x-trace-id"]
+    with auth_harness.open_client() as client:
+        login(client, "admin-a@example.test", "hospital-admin-password")
+        headers = csrf_headers(client, auth_harness.hospital_a_id)
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        assert "no-store" in response.headers["cache-control"]
+        data = response.json()
+        assert data["outcomes"] == {"abstained": 1} and data["provider_calls"] == 0
+        assert data["recent"][0]["id"] == trace
+        assert data["cost"] is None and data["tokens"] is None
+        assert "123456" not in response.text and "example.test" not in response.text
+        assert str(auth_harness.doctor_id) not in response.text
+        assert (
+            client.get(path, headers=csrf_headers(client, auth_harness.hospital_b_id)).status_code
+            == 404
+        )
+    assert any(row.event_code == "operations.read" for row in asyncio.run(auth_harness.events()))

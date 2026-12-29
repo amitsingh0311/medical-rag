@@ -6,11 +6,14 @@ import io
 import math
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
 import httpx
 from pydantic import SecretStr
+
+from app.rag.safety import QuestionClass, blocked_reference, classify_question
+from app.rag.usage import log_usage
 
 
 class DocumentProcessingError(RuntimeError):
@@ -26,6 +29,7 @@ class TextBlock:
     text: str
     page_number: int | None = None
     section_title: str | None = None
+    table_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +38,9 @@ class DocumentChunkData:
     content: str
     page_number: int | None
     section_title: str | None
+    parent_content: str | None = None
+    token_count: int | None = None
+    text_quality: int | None = None
 
 
 class EmbeddingAdapter(Protocol):
@@ -79,7 +86,7 @@ def extract_document(content: bytes, filename: str) -> list[TextBlock]:
         total_chars += len(cleaned)
         if total_chars > MAX_EXTRACTED_CHARACTERS:
             raise DocumentProcessingError("extracted_text_too_large")
-        bounded.append(TextBlock(cleaned, block.page_number, block.section_title))
+        bounded.append(replace(block, text=cleaned))
     if not bounded:
         raise DocumentProcessingError("no_extractable_text")
     return bounded
@@ -100,37 +107,83 @@ def _extract_pdf(content: bytes) -> list[TextBlock]:
 
 def _extract_docx(content: bytes) -> list[TextBlock]:
     from docx import Document
+    from docx.table import Table
 
     document = Document(io.BytesIO(content))
     output: list[TextBlock] = []
     section: str | None = None
-    for paragraph in document.paragraphs:
+    headings: dict[int, str] = {}
+    table_id = 0
+    for paragraph in document.iter_inner_content():
+        if isinstance(paragraph, Table):
+            table_id += 1
+            for row in paragraph.rows:
+                cells = [" ".join(cell.text.split()) for cell in row.cells]
+                if any(cells):
+                    output.append(
+                        TextBlock(" | ".join(cells), section_title=section, table_id=table_id)
+                    )
+            continue
         text = paragraph.text.strip()
         if not text:
             continue
         if paragraph.style and paragraph.style.name.lower().startswith("heading"):
-            section = text[:500]
+            level = re.search(r"\d+", paragraph.style.name)
+            section = _heading(headings, int(level.group()) if level else 1, text)
         output.append(TextBlock(text, section_title=section))
-    for table in document.tables:
-        for row in table.rows:
-            cells = [" ".join(cell.text.split()) for cell in row.cells]
-            line = " | ".join(cell for cell in cells if cell)
-            if line:
-                output.append(TextBlock(line, section_title=section))
     return output
+
+
+def _heading(path: dict[int, str], level: int, title: str) -> str:
+    for key in list(path):
+        if key >= level:
+            del path[key]
+    path[level] = title.strip()[:500]
+    return " > ".join(path.values())[-500:]
 
 
 def _blocks_from_plain_text(text: str, page_number: int | None = None) -> list[TextBlock]:
     output: list[TextBlock] = []
     section: str | None = None
-    for paragraph in re.split(r"\n\s*\n", text):
-        value = paragraph.strip()
-        if not value:
-            continue
-        first_line = value.splitlines()[0].strip()
-        if first_line.startswith("#"):
-            section = first_line.lstrip("# ")[:500] or section
-        output.append(TextBlock(value, page_number, section))
+    path: dict[int, str] = {}
+    lines = text.splitlines()
+    paragraph: list[str] = []
+    table_id = 0
+
+    def flush() -> None:
+        if paragraph:
+            output.append(TextBlock("\n".join(paragraph), page_number, section))
+            paragraph.clear()
+
+    i = 0
+    while i < len(lines):
+        line = lines[i].strip()
+        i += 1
+        heading = re.fullmatch(r"(#{1,6})\s+(.+)", line)
+        if not line or heading:
+            flush()
+            if heading:
+                section = _heading(path, len(heading[1]), heading[2])
+                output.append(TextBlock(line, page_number, section))
+        elif (
+            "|" in line
+            and i < len(lines)
+            and "|" in lines[i]
+            and all(
+                re.fullmatch(r":?-{3,}:?", cell.strip())
+                for cell in lines[i].strip().strip("|").split("|")
+            )
+        ):
+            flush()
+            table_id += 1
+            output.append(TextBlock(line, page_number, section, table_id))
+            i += 1
+            while i < len(lines) and "|" in lines[i] and not lines[i].lstrip().startswith("#"):
+                output.append(TextBlock(lines[i].strip(), page_number, section, table_id))
+                i += 1
+        else:
+            paragraph.append(line)
+    flush()
     return output
 
 
@@ -215,7 +268,9 @@ class OpenRouterEmbeddingAdapter:
         self.batch_size = batch_size
         self.min_request_interval_seconds = min_request_interval_seconds
         self._last_request_at: float | None = None
-        self._client = client or httpx.Client(timeout=timeout_seconds)
+        self._client = client or httpx.Client(
+            timeout=timeout_seconds, transport=httpx.HTTPTransport(retries=1)
+        )
         self._owns_client = client is None
         self.resolved_model = model_name
 
@@ -226,6 +281,15 @@ class OpenRouterEmbeddingAdapter:
             return []
         if input_type not in {"query", "passage"}:
             raise ValueError("input_type must be query or passage")
+        if any(
+            (
+                classify_question(text).classification != QuestionClass.KNOWLEDGE_LOOKUP
+                if input_type == "query"
+                else blocked_reference(text)
+            )
+            for text in texts
+        ):
+            raise DocumentProcessingError("content_safety_blocked")
         if not self.api_key or not self.api_key.get_secret_value():
             raise DocumentProcessingError("embedding_provider_not_configured")
 
@@ -290,6 +354,7 @@ class OpenRouterEmbeddingAdapter:
             if [index for index, _ in indexed] != list(range(len(batch))):
                 raise DocumentProcessingError("embedding_invalid_output")
             output.extend(vector for _, vector in indexed)
+            log_usage(payload, "embedding")
             actual_model = payload.get("model")
             if isinstance(actual_model, str) and actual_model:
                 self.resolved_model = actual_model

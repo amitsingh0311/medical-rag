@@ -1,8 +1,24 @@
 # Medical RAG Platform
 
+[Phase 18 short notice retrieval](docs/NOTICE_RETRIEVAL.md) compares two layouts and three thresholds on the same 36 held-out questions. The original visitor-policy regression now passes all eight cases after reindexing.
+
+[Phase 17 answer reliability](docs/ANSWER_RELIABILITY.md) covers local extractive QA, numbered evidence selection, the eight-case evaluation and remaining OpenRouter limitations.
+
+[Generation budgets and verification](docs/GENERATION_BUDGETS.md) explains shared UTC caps, per-membership accounting and the isolated live check.
+
+[Redis and cost optimization](docs/REDIS_AND_COST_OPTIMIZATION.md) explains activation, cross-worker reuse, measured latency, usage estimates and the semantic cache experiment.
+
+[Security and medical safety validation](docs/SECURITY_AND_MEDICAL_SAFETY.md) summarizes local checks, Redis behavior and remaining release decisions.
+
+[Monitoring and observability](docs/MONITORING_AND_OBSERVABILITY.md) explains the hospital administrator dashboard, stage timings, trace IDs and usage reporting.
+
+[Feedback and continuous improvement](docs/FEEDBACK_AND_CONTINUOUS_IMPROVEMENT.md) covers ratings, reviewer decisions, metrics and regression checks.
+
+[How we evaluated and improved RAG](docs/HOW_WE_EVALUATE_RAG.md) walks through the actual questions, formulas, percentages and limits of the 70% to 86.67% experiment.
+
 A secure, multi-tenant medical knowledge assistant for verified doctors and authorized hospital employees. The initial scope is approved hospital reference documents only; patient records and patient-identifying data are out of scope.
 
-**Current phase:** Stage 5 — Core RAG Pipeline (In Progress). Stage 4 remains in progress with deployment acceptance gates deferred by the owner. Stage 2 is complete based on the project owner's migration and test report; Stage 3 live UI workflows are owner-confirmed working.
+**Current phase** - Local short notice retrieval. [Local embeddings and worker reliability](docs/LOCAL_EMBEDDINGS.md). Install the pinned model before starting Compose. See [implementation status](IMPLEMENTATION_STATUS.md) for validation limits.
 
 ## Stage 1 — Backend foundation
 
@@ -22,7 +38,7 @@ The API client sends credentials with requests and echoes the readable `csrf_tok
 
 ## Stage 4 — Document management and ingestion (In Progress)
 
-Stage 4 now includes permission-scoped knowledge bases, explicit member grants, private uploads, immutable versions, processing status/retry, separately permissioned document approval, approved-version downloads, archive, and a two-step permanent purge. The responsive document workspace is available at **Library → Documents**. Uploads require an explicit library grant. In local learning mode, `ALLOW_UNSCANNED_UPLOADS=true` skips malware scanning; use only trusted public or synthetic files because uploads are not scanned. The flag is rejected in staging/production. Unapproved documents are not retrieval-eligible. The worker extracts PDF, DOCX, TXT, or Markdown, chunks by section/page, sends embeddings to OpenRouter, validates persisted chunk indexes, and retries within configured bounds. Development stores uploads in the ignored repository directory `var/private-objects`; Compose bind-mounts it into the API and worker. Uploads are capped at 50 MiB. Production selects S3-compatible storage with server-side encryption.
+Stage 4 now includes permission-scoped knowledge bases, explicit member grants, private uploads, immutable versions, processing status/retry, separately permissioned document approval, approved-version downloads, archive, and a two-step permanent purge. The responsive document workspace is available at **Library → Documents**. Uploads require an explicit library grant. In local learning mode, `ALLOW_UNSCANNED_UPLOADS=true` skips malware scanning; use only trusted public or synthetic files because uploads are not scanned. The flag is rejected in staging/production. Unapproved documents are not retrieval-eligible. The worker extracts PDF, DOCX, TXT, or Markdown, chunks by section/page, encodes passages locally by default, validates persisted chunk indexes, and retries within configured bounds. Development stores uploads in the ignored repository directory `var/private-objects`; Compose bind-mounts it into the API and worker. Uploads are capped at 50 MiB. Production selects S3-compatible storage with server-side encryption.
 
 When you are ready to test malware scanning, start the worker and scanner from the repository root:
 
@@ -30,7 +46,7 @@ When you are ready to test malware scanning, start the worker and scanner from t
 docker compose --profile ingestion up --build -d backend document-worker clamav
 ```
 
-The free OpenRouter embedding model is restricted to development/test and public or synthetic content. Never submit confidential or personal data. The worker image does not download local model weights. ClamAV remains deferred and opt-in; start the service only when ready to test scanning. Production embedding selection needs privacy review before using hospital documents.
+Development uses [local MiniLM](docs/LOCAL_EMBEDDINGS.md) for embeddings. In OpenRouter mode, answer generation can send the question and evidence to OpenRouter. Use only synthetic or public data. The local scanner is opt-in.
 
 The public SciFact benchmark is complete. For any additional evaluation, use a non-PHI corpus and human-reviewed relevance judgments; keep JSONL inputs outside version control. The runner expects corpus fields `id` and `text`, and query fields `query` and `relevant_ids`. From `backend/`, run:
 
@@ -38,9 +54,9 @@ The public SciFact benchmark is complete. For any additional evaluation, use a n
 python scripts/benchmark_embeddings.py --corpus C:\secure\stage4-corpus.jsonl --queries C:\secure\stage4-judgments.jsonl --output C:\secure\stage4-metrics.json
 ```
 
-The runner reports aggregate Recall@1, Recall@3, and MRR for keyword overlap and the configured OpenRouter embedding model. The completed public BEIR SciFact evaluation and metrics are recorded in [implementation status](IMPLEMENTATION_STATUS.md); source corpus and judgments stay outside version control. This general scientific retrieval result is not a clinical evaluation. See [implementation status](IMPLEMENTATION_STATUS.md) for remaining owner acceptance gates.
+The runner reports aggregate Recall@1, Recall@3, and MRR for keyword overlap and the configured embedding model. The completed public BEIR SciFact evaluation and metrics are recorded in [implementation status](IMPLEMENTATION_STATUS.md); source corpus and judgments stay outside version control. This general scientific retrieval result is not a clinical evaluation. See [implementation status](IMPLEMENTATION_STATUS.md) for remaining owner acceptance gates.
 
-Stage 4 automated verification includes the backend checks and **37 focused learning-policy/configuration tests**, Ruff check/format, frontend **11 component tests**, lint and strict production build, and **10 Playwright desktop/tablet checks**. The owner reports a prior full backend suite of **70 tests**, including 4 PostgreSQL integration tests against an isolated migrated test database. The refreshed worker image builds without Torch/CUDA; Compose configuration validates. Stage 4 provider handling, resource limits, and hospital permissions remain deferred owner checks. ClamAV deployment verification is deferred; local uploads use the explicit learning-only bypass. Stage 5 includes authorized retrieval and a stateless development chat path; current workspace verification is recorded in [implementation status](IMPLEMENTATION_STATUS.md). Use public/synthetic content only because the development chat sends questions and retrieved passages to the external OpenRouter service. Current backend checks after adding Stage 5 coverage: 80 passed, 5 PostgreSQL-only skipped because this shell has no isolated test database configured; Ruff check/format pass. The updated SciFact RRF benchmark attempt was rate-limited and must be retried.
+Stage 4 automated verification includes the backend checks and **37 focused learning-policy/configuration tests**, Ruff check/format, frontend **11 component tests**, lint and strict production build, and **10 Playwright desktop/tablet checks**. The owner reports a prior full backend suite of **70 tests**, including 4 PostgreSQL integration tests against an isolated migrated test database. The refreshed worker image builds without Torch/CUDA; Compose configuration validates. Stage 4 provider handling, resource limits, and hospital permissions remain deferred owner checks. ClamAV deployment verification is deferred; local uploads use the explicit learning-only bypass. Stage 5 includes authorized retrieval and a development chat path with opt-in history; current workspace verification is recorded in [implementation status](IMPLEMENTATION_STATUS.md). Use public/synthetic content only because the development chat sends questions and retrieved passages to the external OpenRouter service. [Quality calibration](docs/EVALUATION.md#phase-9f-quality-experiment) records synthetic multi-source results and provider limitations. [Phase 9 evaluation](docs/EVALUATION.md#phase-9-offline-comparison) compares two retrieval plans with a local dashboard. [Phase 8 chat](docs/RAG_IMPLEMENTATION.md#inspecting-the-evidence) adds saved question search, expandable citations and authorized PDF previews. Phase 7 backend verification on isolated PostgreSQL: 160 passed; Ruff check/format pass. The updated SciFact RRF benchmark attempt was rate-limited and must be retried.
 
 ### Run the frontend
 
@@ -120,6 +136,14 @@ docker compose --profile test run --build --rm test
 - [Architecture](docs/ARCHITECTURE.md)
 - [Database design](docs/DATABASE.md)
 - [Security and privacy](docs/SECURITY.md)
+- [Saved conversations, follow-ups and retention](docs/RAG_IMPLEMENTATION.md#6-conversational-retrieval)
+- [Medical safety boundaries](docs/RAG_IMPLEMENTATION.md#medical-safety-boundaries) and [safety checks](docs/EVALUATION.md#phase-6-safety-regression)
+- [How excerpts and citations are verified](docs/RAG_IMPLEMENTATION.md#how-verification-works)
+- [Configure local reranking](docs/RAG_IMPLEMENTATION.md#local-setup) and [compare results](docs/EVALUATION.md#phase-5e-reranking)
+- [Compare hybrid retrieval strategies](docs/EVALUATION.md#phase-5d-hybrid-retrieval)
+- [Compare document chunking strategies](docs/EVALUATION.md#phase-5c-chunking-comparison)
+- [Run the RAG evaluation and interpret its baseline](docs/EVALUATION.md)
+- [How RAG works in this repository](docs/RAG_IMPLEMENTATION.md)
 - [RAG, ingestion, caching, and safety](docs/RAG_PIPELINE.md)
 - [API conventions](docs/API.md)
 - [Evaluation framework](docs/EVALUATION.md)

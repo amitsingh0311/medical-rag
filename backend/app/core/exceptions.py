@@ -60,6 +60,13 @@ def install_exception_handlers(app: FastAPI) -> None:
         code, message = HTTP_MESSAGES.get(
             exc.status_code, ("HTTP_ERROR", "The request could not be completed.")
         )
+        if exc.status_code == 429 and exc.detail == "generation_budget_exhausted":
+            code, message = "GENERATION_BUDGET", "Generation paused by the shared token budget."
+        elif exc.status_code == 413 and exc.detail == "request_token_limit":
+            code, message = (
+                "TOKEN_LIMIT",
+                "Request exceeds the token limit. Narrow the question or library selection.",
+            )
         return JSONResponse(
             status_code=exc.status_code,
             content=ErrorEnvelope(
@@ -75,7 +82,10 @@ def install_exception_handlers(app: FastAPI) -> None:
         details = [
             ErrorDetail(
                 location=[
-                    part if isinstance(part, (str, int)) else str(part) for part in item["loc"]
+                    part if isinstance(part, (str, int)) else str(part)
+                    for part in (
+                        item["loc"][:-1] if item["type"] == "extra_forbidden" else item["loc"]
+                    )
                 ],
                 message="Invalid value.",
                 code=str(item["type"]),
@@ -102,6 +112,12 @@ def install_exception_handlers(app: FastAPI) -> None:
         )
         return JSONResponse(
             status_code=500,
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "X-Request-ID": _request_id(request),
+            },
             content=ErrorEnvelope(
                 error=ErrorBody(
                     code="INTERNAL_ERROR",

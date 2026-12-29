@@ -29,6 +29,28 @@ describe('workspace foundation', () => {
     expect(screen.queryByRole('link', { name: /Documents/ })).not.toBeInTheDocument();
   });
 
+  it('announces emergency routing without rendering evidence', async () => {
+    document.cookie = 'csrf_token=csrf-value';
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return json(account);
+      if (url.endsWith('/platform/hospitals')) return json({}, 403);
+      if (url.endsWith('/knowledge-bases')) return json([{ id: 'kb', name: 'Reference library', status: 'active' }]);
+      if (url.endsWith('/chat')) return json({
+        status: 'emergency', answer: 'Contact your local emergency services.',
+        claims: [], citations: [], limitations: [], safety: { warnings: [] },
+        metadata: { latency_ms: 2, retrieved_count: 0 },
+      });
+      return json([]);
+    }));
+    mount('/app/chat');
+    fireEvent.click(await screen.findByLabelText(/Reference library/));
+    fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'Emergency scenario' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask question' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Contact your local emergency services.');
+    expect(screen.queryByRole('heading', { name: 'Sources' })).not.toBeInTheDocument();
+  });
+
   it('sends one-turn questions only to explicitly selected authorized knowledge bases', async () => {
     document.cookie = 'csrf_token=csrf-value';
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -36,7 +58,7 @@ describe('workspace foundation', () => {
       if (url.endsWith('/auth/me')) return json(account);
       if (url.endsWith('/platform/hospitals')) return json({ detail: 'Forbidden' }, 403);
       if (url.endsWith('/knowledge-bases')) return json([{ id: 'kb-1', name: 'Public examples', description: 'Synthetic sources only', access_classification: 'restricted', status: 'active', corpus_version: 1 }]);
-      if (url.endsWith('/chat') && init?.method === 'POST') return json({ message_id: 'message-1', status: 'answered', answer: 'Synthetic source answer.', citations: [{ chunk_id: 'chunk-1', document_id: 'doc-1', document_title: 'Example source', version_number: 1, page_number: 2, section_title: 'Summary' }], limitations: [], safety: { classification: 'knowledge_lookup', warnings: ['Learning only'], requires_professional_review: true }, metadata: { cache_hit: false, model: 'openrouter/free', retrieved_count: 1, latency_ms: 40 } });
+      if (url.endsWith('/chat') && init?.method === 'POST') return json({ message_id: 'message-1', status: 'answered', answer: 'Synthetic source answer.', claims: [{ quote: 'Synthetic source answer.', chunk_id: 'chunk-1' }], citations: [{ chunk_id: 'chunk-1', document_id: 'doc-1', document_title: 'Example source', version_number: 1, page_number: 2, section_title: 'Summary' }], limitations: [], safety: { classification: 'knowledge_lookup', warnings: ['Learning only'], requires_professional_review: true }, metadata: { cache_hit: false, model: 'openrouter/free', retrieved_count: 1, latency_ms: 40 } });
       return json([]);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -47,7 +69,8 @@ describe('workspace foundation', () => {
     fireEvent.change(screen.getByLabelText('Your question'), { target: { value: 'What does the synthetic source say?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask question' }));
     expect(await screen.findByText('Synthetic source answer.')).toBeInTheDocument();
-    expect(screen.getByText('Example source')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Source 1' })).toHaveAttribute('href', '#chat-source-1');
+    expect(screen.getByText('Example source').closest('.chat-citation')).toHaveAttribute('id', 'chat-source-1');
     const chatCall = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/chat') && init?.method === 'POST');
     expect(chatCall).toBeDefined();
     expect(JSON.parse(String(chatCall?.[1]?.body))).toEqual({ question: 'What does the synthetic source say?', knowledge_base_ids: ['kb-1'], locale: 'en' });

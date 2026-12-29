@@ -196,6 +196,10 @@ async def grant_runtime_privileges(settings: Settings) -> None:
         "documents": "SELECT, INSERT, UPDATE, DELETE",
         "document_versions": "SELECT, INSERT, UPDATE, DELETE",
         "document_processing_jobs": "SELECT, INSERT, UPDATE, DELETE",
+        "generation_daily": "SELECT, INSERT, UPDATE",
+        "generation_charges": "SELECT, INSERT, UPDATE",
+        "answer_feedback": "SELECT, INSERT, UPDATE",
+        "conversations": "SELECT, INSERT, UPDATE, DELETE",
         "document_chunks": "SELECT, INSERT, UPDATE, DELETE",
     }
     engine = create_async_engine(

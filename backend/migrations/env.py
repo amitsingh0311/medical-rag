@@ -12,6 +12,7 @@ from app.auth import models as auth_models  # noqa: F401
 from app.core.config import get_settings
 from app.db.base import Base
 from app.documents import models as document_models  # noqa: F401
+from app.rag import conversations  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

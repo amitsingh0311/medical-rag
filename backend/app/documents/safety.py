@@ -176,13 +176,18 @@ class ClamAvScanner:
                 client.sendall(block)
             client.sendall(struct.pack(">I", 0))
             response_bytes = bytearray()
-            while len(response_bytes) <= 4096 and not response_bytes.endswith(b"\n"):
+            while len(response_bytes) <= 4096 and not response_bytes.endswith((b"\0", b"\n")):
                 block = client.recv(1024)
                 if not block:
                     break
                 response_bytes.extend(block)
-            response = response_bytes.decode("ascii", errors="replace").strip()
-        if response.endswith("FOUND"):
+        # zINSTREAM uses a NUL terminator. Accept legacy newline replies as well.
+        if len(response_bytes) > 4096 or not response_bytes.endswith((b"\0", b"\n")):
+            raise ScannerUnavailable("Incomplete malware scanner response")
+        response = bytes(response_bytes[:-1]).removesuffix(b"\r")
+        if b"\0" in response or b"\n" in response:
+            raise ScannerUnavailable("Ambiguous malware scanner response")
+        if response.startswith(b"stream: ") and response.endswith(b" FOUND"):
             raise MalwareDetected("ClamAV detected malware")
-        if not response.endswith("OK"):
+        if response != b"stream: OK":
             raise ScannerUnavailable("Malware scanner returned an invalid response")

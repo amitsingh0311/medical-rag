@@ -166,10 +166,28 @@ def test_postgres_hybrid_retrieval_returns_only_granted_approved_chunks() -> Non
                         membership_id=membership_id,
                         knowledge_base_ids=[granted_kb, ungranted_kb],
                         query_text="cardiology guideline evidence",
+                        embedding_model="integration-test",
+                        embedding_revision=None,
                         query_embedding=[1.0, 0.0, 0.0],
                         now=datetime.now(UTC),
                     )
+                    for model, revision, vector in [
+                        ("wrong-model", None, [1.0, 0.0, 0.0]),
+                        ("integration-test", "wrong-revision", [1.0, 0.0, 0.0]),
+                        ("integration-test", None, [1.0, 0.0]),
+                    ]:
+                        assert not await retrieve_authorized_chunks(
+                            session,
+                            hospital_id=hospital_id,
+                            membership_id=membership_id,
+                            knowledge_base_ids=[granted_kb],
+                            query_text="cardiology",
+                            query_embedding=vector,
+                            embedding_model=model,
+                            embedding_revision=revision,
+                        )
                 assert [item.chunk_id for item in results] == [granted_chunk]
+                assert results[0].cosine_similarity == 1.0
                 assert results[0].dense_rank == 1
                 assert results[0].keyword_rank == 1
                 assert results[0].document_title == "Granted reference"

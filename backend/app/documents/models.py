@@ -234,6 +234,9 @@ class DocumentChunk(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer)
     section_title: Mapped[str | None] = mapped_column(String(500))
+    parent_content: Mapped[str | None] = mapped_column(Text)
+    token_count: Mapped[int | None] = mapped_column(Integer)
+    text_quality: Mapped[int | None] = mapped_column(Integer)
     embedding: Mapped[list[float]] = mapped_column(
         Vector().with_variant(JSON(), "sqlite"), nullable=False
     )

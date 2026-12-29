@@ -1,0 +1,39 @@
+{
+  "api_requests": 0,
+  "corpus_passages": 20,
+  "judged_queries": 42,
+  "metrics": {
+    "hybrid_rrf_approximation": {
+      "mrr": 0.823214,
+      "recall_at_1": 0.619048,
+      "recall_at_3": 0.857143
+    },
+    "keyword_overlap": {
+      "mrr": 0.854404,
+      "recall_at_1": 0.714286,
+      "recall_at_3": 0.833333
+    },
+    "local_embedding": {
+      "mrr": 0.827656,
+      "recall_at_1": 0.642857,
+      "recall_at_3": 0.833333
+    }
+  },
+  "model": {
+    "dimensions": 384,
+    "input_types": {
+      "passages": "passage",
+      "queries": "query"
+    },
+    "provider": "local",
+    "requested_model": "local/all-MiniLM-L6-v2",
+    "resolved_model": "local/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  },
+  "retrieval": {
+    "fusion": "reciprocal_rank_fusion",
+    "lexical_ranker": "keyword_overlap_approximation",
+    "note": "Offline lexical rankings approximate PostgreSQL full-text ranking.",
+    "rrf_k": 60
+  }
+}

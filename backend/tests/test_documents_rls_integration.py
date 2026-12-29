@@ -140,16 +140,32 @@ def test_stage4_document_rows_are_isolated_by_hospital_context() -> None:
     asyncio.run(verify_documents_are_isolated())
 
 
-def test_stage4_worker_processes_private_source_and_persists_chunks(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("unsafe", "local"), [(False, False), (True, False), (False, True)])
+def test_stage4_worker_processes_private_source_and_persists_chunks(
+    tmp_path: Path, unsafe: bool, local: bool
+) -> None:
     database_url = os.getenv("MEDICAL_RAG_TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("Set MEDICAL_RAG_TEST_DATABASE_URL to a migrated isolated database")
+
+    from app.core.minilm import LOCAL_MODEL, REVISION
+
+    if local and not any(
+        path.is_file()
+        for path in (
+            Path("/models/minilm/model.onnx"),
+            Path(__file__).resolve().parents[2] / ".local-models/minilm/model.onnx",
+        )
+    ):
+        pytest.skip("Install MiniLM for the local encoder integration case")
+    embedded: list[str] = []
 
     class DeterministicTestEmbedder:
         model_name = "integration-test-only"
         revision = "test"
 
         def embed(self, texts: list[str]) -> list[list[float]]:
+            embedded.extend(texts)
             return [[0.1, 0.2, 0.3] for _ in texts]
 
     async def process_one() -> None:
@@ -157,13 +173,21 @@ def test_stage4_worker_processes_private_source_and_persists_chunks(tmp_path: Pa
             app_env="test",
             database_url=database_url,
             private_object_storage_dir=tmp_path,
+            embedding_model_name=LOCAL_MODEL,
+            embedding_model_revision=REVISION,
+            embedding_dimensions=384,
+            openrouter_api_key=None,
         )
         database = Database(settings)
         hospital_id, owner_id = uuid4(), uuid4()
         kb_id, document_id, version_id = uuid4(), uuid4(), uuid4()
         job_id = uuid4()
         key = PrivateFilesystemStorage.make_key(hospital_id, version_id)
-        source = b"# Workflow\n\nA short reference passage for worker integration."
+        source = (
+            b"# Workflow\n\nA short reference passage for worker integration." + b" item" * 2500
+        )
+        if unsafe:
+            source += b"\n\nPatient ID: SYNTHETIC-123"
         storage = PrivateFilesystemStorage(tmp_path)
         storage.put(key, source)
         try:
@@ -227,7 +251,8 @@ def test_stage4_worker_processes_private_source_and_persists_chunks(tmp_path: Pa
                 await session.commit()
 
             worker = DocumentWorker(settings, database)
-            worker.embedder = DeterministicTestEmbedder()
+            if not local:
+                worker.embedder = DeterministicTestEmbedder()
             assert await worker.run_once() is True
             async with database.session_factory() as session:
                 await set_actor_context(session, owner_id)
@@ -245,11 +270,31 @@ def test_stage4_worker_processes_private_source_and_persists_chunks(tmp_path: Pa
                         )
                     ).all()
                 )
+                if unsafe:
+                    assert job is not None and job.status == "failed" and job.attempts == 1
+                    assert job.safe_error_code == "content_safety_blocked"
+                    assert document is not None and document.status == "failed"
+                    assert not chunks and not embedded
+                    return
                 assert job is not None and job.status == "succeeded"
                 assert document is not None and document.status == "review"
-                assert len(chunks) == 1
+                assert len(chunks) == 4
+                chunks.sort(key=lambda c: c.chunk_index)
+                if local:
+                    assert all(
+                        len(c.embedding) == 384
+                        and c.embedding_model == LOCAL_MODEL
+                        and c.embedding_revision == REVISION
+                        for c in chunks
+                    )
+                else:
+                    assert len(embedded) == len(set(embedded)) == 3
+                    assert chunks[0].embedding_model == "integration-test-only"
+                assert chunks[0].parent_content == chunks[1].parent_content
+                assert chunks[0].parent_content is not None
                 assert "short reference passage" in chunks[0].content
-                assert chunks[0].embedding_model == "integration-test-only"
+                assert chunks[0].text_quality == 100
+                assert chunks[0].token_count > 0
             stale_document_id, stale_version_id, stale_job_id = uuid4(), uuid4(), uuid4()
             async with database.session_factory() as session:
                 await set_actor_context(session, owner_id)

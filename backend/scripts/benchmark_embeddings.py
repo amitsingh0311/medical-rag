@@ -1,4 +1,4 @@
-"""Evaluate OpenRouter embeddings on approved, non-PHI JSONL judgments.
+"""Evaluate configured embeddings on approved, non-PHI JSONL judgments.
 
 Corpus JSONL: {"id": "stable-id", "text": "approved reference passage"}
 Queries JSONL: {"query": "...", "relevant_ids": ["stable-id"]}
@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import get_settings
+from app.documents.embeddings import LOCAL_MODEL, LocalEncoder, create_embedder
 from app.documents.processing import OpenRouterEmbeddingAdapter
 
 OPENROUTER_FREE_DAILY_REQUEST_LIMIT = 50
@@ -83,7 +84,7 @@ def keyword_scores(query: str, passages: list[str]) -> list[float]:
 
 
 def embedding_scores(
-    adapter: OpenRouterEmbeddingAdapter, queries: list[str], passages: list[str]
+    adapter: LocalEncoder | OpenRouterEmbeddingAdapter, queries: list[str], passages: list[str]
 ) -> tuple[list[list[float]], str, int]:
     try:
         import numpy as np
@@ -168,7 +169,7 @@ def main() -> int:
     parser.add_argument("--queries", type=Path, required=True, help="Reviewed judgments JSONL")
     parser.add_argument("--output", type=Path, help="Optional aggregate-only JSON report")
     args = parser.parse_args()
-    adapter: OpenRouterEmbeddingAdapter | None = None
+    adapter: LocalEncoder | OpenRouterEmbeddingAdapter | None = None
     try:
         ids, passages, pairs = validate(load_jsonl(args.corpus), load_jsonl(args.queries))
         query_texts = [query for query, _ in pairs]
@@ -182,20 +183,27 @@ def main() -> int:
         request_count += (
             len(passages) + settings.embedding_batch_size - 1
         ) // settings.embedding_batch_size
+        local = settings.embedding_model_name == LOCAL_MODEL
+        if local:
+            request_count = 0
         if request_count > OPENROUTER_FREE_DAILY_REQUEST_LIMIT:
             raise ValueError(
                 "Benchmark exceeds the OpenRouter free endpoint daily request limit; "
                 "use a smaller approved benchmark split"
             )
-        adapter = OpenRouterEmbeddingAdapter(
-            model_name=settings.embedding_model_name,
-            revision=settings.embedding_model_revision,
-            api_key=settings.openrouter_api_key,
-            base_url=settings.openrouter_base_url,
-            dimensions=settings.embedding_dimensions,
-            batch_size=settings.embedding_batch_size,
-            min_request_interval_seconds=settings.embedding_min_request_interval_seconds,
-            timeout_seconds=settings.embedding_request_timeout_seconds,
+        adapter = (
+            create_embedder(settings)
+            if local
+            else OpenRouterEmbeddingAdapter(
+                model_name=settings.embedding_model_name,
+                revision=settings.embedding_model_revision,
+                api_key=settings.openrouter_api_key,
+                base_url=settings.openrouter_base_url,
+                dimensions=settings.embedding_dimensions,
+                batch_size=settings.embedding_batch_size,
+                min_request_interval_seconds=settings.embedding_min_request_interval_seconds,
+                timeout_seconds=settings.embedding_request_timeout_seconds,
+            )
         )
 
         # One public passage request serves as the live API smoke check before the full run.
@@ -212,7 +220,9 @@ def main() -> int:
             "api_requests": request_count,
             "metrics": {
                 "keyword_overlap": metrics(lexical, ids, relevance, (1, 3)),
-                "openrouter_embedding": metrics(embedding, ids, relevance, (1, 3)),
+                ("local_embedding" if local else "openrouter_embedding"): metrics(
+                    embedding, ids, relevance, (1, 3)
+                ),
                 "hybrid_rrf_approximation": metrics(hybrid, ids, relevance, (1, 3)),
             },
             "retrieval": {
@@ -222,7 +232,7 @@ def main() -> int:
                 "note": "Offline lexical rankings approximate PostgreSQL full-text ranking.",
             },
             "model": {
-                "provider": "openrouter",
+                "provider": "local" if local else "openrouter",
                 "requested_model": settings.embedding_model_name,
                 "resolved_model": resolved_model,
                 "revision": settings.embedding_model_revision,

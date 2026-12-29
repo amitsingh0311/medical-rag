@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.minilm import LOCAL_MODEL, REVISION
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -16,6 +18,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=REPOSITORY_ROOT / ".env",
         env_file_encoding="utf-8",
+        hide_input_in_errors=True,
         extra="ignore",
         case_sensitive=False,
     )
@@ -49,21 +52,67 @@ class Settings(BaseSettings):
     clamav_port: int = Field(default=3310, ge=1, le=65535)
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    rag_answer_mode: Literal["openrouter", "local"] = "openrouter"
     openrouter_chat_model: str = "openrouter/free"
-    embedding_model_name: str = "nvidia/nemotron-3.5-embed-1b:free"
-    embedding_model_revision: str | None = "20261021"
-    embedding_dimensions: int = Field(default=2048, ge=1, le=2048)
+    embedding_model_name: str = LOCAL_MODEL
+    embedding_model_revision: str | None = REVISION
+    embedding_dimensions: int = Field(default=384, ge=1, le=2048)
     embedding_batch_size: int = Field(default=128, ge=1, le=256)
     embedding_min_request_interval_seconds: float = Field(default=3.25, ge=0, le=60)
     embedding_request_timeout_seconds: float = Field(default=60, ge=1, le=300)
+    rag_cache_questions: list[str] = Field(default_factory=list, repr=False)
+    rag_cache_shared_secret: SecretStr | None = Field(default=None, repr=False)
+    rag_daily_tokens: int = Field(default=20000, ge=0, le=100000000)
+    rag_monthly_tokens: int = Field(default=300000, ge=0, le=100000000)
+    rag_request_tokens: int = Field(default=8000, ge=0, le=100000000)
+    rag_generation_max_tokens: int = Field(default=1200, ge=128, le=1200)
+    rag_cache_ttl_seconds: int = Field(default=300, ge=1, le=3600)
+    rag_advanced_retrieval: bool = True
+    rag_identifier_weight: float = Field(default=1.5, ge=1.0, le=3.0)
+    rag_reranker_dir: str = ""
+    rag_rerank_candidates: int = Field(default=20, ge=1, le=100)
+    rag_rerank_timeout_seconds: float = Field(default=15, gt=0, le=180)
+    rag_rerank_min_score: float | None = Field(default=None, allow_inf_nan=False)
+    rag_context_max_tokens: int = Field(default=4000, ge=1, le=50000)
+    conversation_retention_days: int = Field(default=7, ge=1, le=90)
     rag_top_k: int = Field(default=8, ge=1, le=20)
     rag_candidate_limit: int = Field(default=40, ge=1, le=100)
     rag_rrf_k: int = Field(default=60, ge=1, le=200)
+    rag_notice_floor: float | None = Field(default=None, ge=0, le=1)
+    rag_min_cosine_similarity: float = Field(default=0.5, ge=-1, le=1)
     rag_min_rrf_score: float = Field(default=0.01, ge=0, le=1)
     rag_context_max_chars: int = Field(default=16000, ge=1000, le=50000)
     rag_max_question_chars: int = Field(default=4000, ge=20, le=10000)
     document_worker_poll_seconds: float = Field(default=2.0, ge=0.25, le=60)
     document_processing_timeout_seconds: int = Field(default=1200, ge=60, le=7200)
+
+    @field_validator("rag_rerank_min_score", "rag_notice_floor", mode="before")
+    @classmethod
+    def optional_score(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("rag_cache_shared_secret")
+    @classmethod
+    def validate_cache_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value():
+            return None
+        if len(value.get_secret_value().strip()) < 32:
+            raise ValueError("Use a dedicated random cache secret of at least 32 characters")
+        return value
+
+    @field_validator("rag_cache_questions")
+    @classmethod
+    def validate_cache_questions(cls, questions: list[str]) -> list[str]:
+        from app.rag.safety import QuestionClass, classify_question
+
+        if any(
+            not q.strip()
+            or len(q) > 4000
+            or classify_question(q).classification != QuestionClass.KNOWLEDGE_LOOKUP
+            for q in questions
+        ):
+            raise ValueError("Only reviewed general reference questions may be cached")
+        return questions
 
     @field_validator("log_level")
     @classmethod
@@ -115,6 +164,11 @@ class Settings(BaseSettings):
     def validate_auth_deployment_settings(self) -> "Settings":
         """Reject development-only authentication settings outside local/test use."""
 
+        if self.rag_cache_shared_secret and self.rag_cache_shared_secret in (
+            self.auth_token_secret,
+            self.openrouter_api_key,
+        ):
+            raise ValueError("Cache signing requires a separate secret")
         if self.app_env in {"staging", "production"}:
             token_secret = self.auth_token_secret.get_secret_value()
             if (

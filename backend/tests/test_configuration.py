@@ -110,7 +110,7 @@ def test_free_openrouter_embeddings_are_restricted_to_development_worker() -> No
 
 
 def test_development_worker_requires_openrouter_api_key() -> None:
-    settings = Settings(app_env="test", openrouter_api_key=None)
+    settings = Settings(app_env="test", openrouter_api_key=None, embedding_model_name="remote")
 
     with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY is required"):
         validate_embedding_runtime(settings)

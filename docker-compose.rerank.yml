@@ -1,0 +1,19 @@
+# Optional overlay. Keep model files read-only and never download them at runtime.
+services:
+  backend:
+    build:
+      target: rerank-api
+    environment:
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+      RAG_RERANKER_DIR: /models/minilm
+      RAG_RERANK_CANDIDATES: ${RAG_RERANK_CANDIDATES:-20}
+      RAG_RERANK_TIMEOUT_SECONDS: ${RAG_RERANK_TIMEOUT_SECONDS:-15}
+      RAG_RERANK_MIN_SCORE: ${RAG_RERANK_MIN_SCORE-}
+    volumes:
+      - type: bind
+        source: ./var/rerank-models/minilm-233902d
+        target: /models/minilm
+        read_only: true
+        bind:
+          create_host_path: false

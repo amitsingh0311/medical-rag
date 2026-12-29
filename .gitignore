@@ -34,3 +34,9 @@ Thumbs.db
 
 # Local uploaded learning documents
 var/private-objects/
+var/rag-eval-*.json
+var/evaluation-v2/
+var/rerank-models/
+var/embedding-models/
+
+/.local-models/

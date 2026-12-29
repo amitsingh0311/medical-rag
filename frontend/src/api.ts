@@ -7,8 +7,12 @@ export type Hospital = { id: string; name: string; status: string };
 export type KnowledgeBase = { id: string; name: string; description: string | null; access_classification: string; status: string; corpus_version: number };
 export type DocumentVersion = { version_number: number; original_filename: string; media_type: string; size_bytes: number; sha256: string; approval_status: string; source_organization: string | null; author_department: string | null; effective_date: string | null; review_date: string | null; expires_at: string | null; uploaded_at: string; processing_status: string; safe_error_code: string | null };
 export type HospitalDocument = { id: string; knowledge_base_id: string; title: string; category: string; description: string | null; status: string; current_version: number; created_at: string; processing_status: string; safe_error_code: string | null; version: DocumentVersion };
+export type ChatClaim = { chunk_id: string; quote: string };
 export type ChatCitation = { chunk_id: string; document_id: string; document_title: string; version_number: number; page_number: number | null; section_title: string | null };
-export type ChatResponse = { message_id: string; status: 'answered' | 'abstained' | 'emergency'; answer: string; citations: ChatCitation[]; limitations: string[]; safety: { classification: string; warnings: string[]; requires_professional_review: boolean }; metadata: { cache_hit: boolean; model: string | null; retrieved_count: number; latency_ms: number } };
+export type ConversationSummary = { id: string; updated_at: string; expires_at: string; count: number };
+export type SavedTurn = { feedback_token?: string | null; message_id: string; question: string; claims: ChatClaim[]; citations: ChatCitation[] };
+export type Conversation = ConversationSummary & { knowledge_base_ids: string[]; turns: SavedTurn[] };
+export type ChatResponse = { feedback_token?: string | null; conversation_id: string | null; message_id: string; status: 'answered' | 'abstained' | 'emergency'; answer: string; claims: ChatClaim[]; citations: ChatCitation[]; limitations: string[]; safety: { classification: string; warnings: string[]; requires_professional_review: boolean }; metadata: { cache_hit: boolean; model: string | null; retrieved_count: number; latency_ms: number } };
 
 const apiRoot = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 function cookie(name: string): string | undefined {
@@ -49,4 +53,14 @@ export async function api<T>(path: string, options: RequestInit = {}, hospitalId
 }
 export function request<T>(path: string, method: string, body?: unknown, hospitalId?: string): Promise<T> {
   return api<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, hospitalId);
+}
+
+export async function readSourcePdf(citation: ChatCitation, hospitalId: string, signal: AbortSignal) {
+  const url = apiRoot + '/documents/' + encodeURIComponent(citation.document_id) +
+    '/versions/' + citation.version_number + '/content';
+  const response = await fetch(url, {
+    credentials: 'include', cache: 'no-store', headers: { 'X-Hospital-ID': hospitalId }, signal,
+  });
+  if (!response.ok) throw new ApiError('Original PDF unavailable.', response.status);
+  return new Uint8Array(await response.arrayBuffer());
 }

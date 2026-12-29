@@ -4,3 +4,62 @@
 .chat-answer{padding:19px}.chat-answer-heading{align-items:flex-start}.chat-answer-heading small{display:block;margin-top:5px;color:#87938f;font-size:10px}.chat-answer-text{white-space:pre-wrap;margin:13px 0;color:#334943;font-size:14px;line-height:1.75}.chat-limitation{padding:9px 11px;border-left:3px solid #dfbc62;background:#fffaf0;color:#705c28;font-size:11px;line-height:1.55}.chat-citations{margin-top:17px;padding-top:14px;border-top:1px solid #e8edeb}.chat-citations h3{margin:0 0 9px;color:#475a55;font-size:11px;text-transform:uppercase;letter-spacing:.07em}.chat-citation{display:grid;gap:4px;padding:9px 10px;margin-top:6px;border-radius:8px;background:#f6f9f7}.chat-citation strong{font-size:11px;color:#40534e}.chat-citation span{font-size:10px;color:#87938f}.chat-warning{margin:13px 0 0;color:#8a7460;font-size:10px;line-height:1.5}.chat-answer-emergency{border-color:#e9b6b0;background:#fffafa}.chat-answer-abstained{border-color:#ead9a4}
 @media(max-width:800px){.chat-layout{grid-template-columns:1fr}.chat-sources{position:static}.chat-kb-list{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
 @media(max-width:560px){.learning-notice{padding:11px}.learning-notice p{font-size:11px}.chat-composer-footer{align-items:flex-start;flex-direction:column}.chat-composer-footer .button{width:100%;justify-content:center}.chat-answer{padding:14px}}
+
+.chat-excerpts blockquote { border-left: 3px solid #98ccc0; padding-left: 12px; overflow-wrap: anywhere; }
+.chat-reference { color: #086255; font-weight: 700; white-space: nowrap; }
+.chat-citation b { color: #086255; font-size: 12px; }
+.chat-citation:target, .chat-citation:focus { outline: 2px solid #248678; outline-offset: 2px; }
+
+.chat-answer-emergency { border: 2px solid #b4443e; }
+.chat-answer-emergency .feature-icon, .chat-answer-emergency h2 { color: #8c251f; }
+.chat-answer-emergency .feature-icon { background: #ffe5df; }
+.chat-answer-emergency .chat-answer-text { color: #69211d; font-weight: 600; }
+
+.chat-history { display: grid; gap: 8px; margin-top: 18px; border-top: 1px solid #e3ebe7; padding-top: 16px; max-height: 40vh; overflow: auto; }
+.chat-history h2, .saved-question { font-size: 14px; color: #263b37; margin: 6px 0; overflow-wrap: anywhere; }
+.chat-history p, .saved-quote figcaption, .save-chat { font-size: 12px; color: #47635c; }
+.history-item { display: flex; gap: 4px; }
+.history-item button { cursor: pointer; border: 0; border-radius: 7px; padding: 9px; font-size: 12px; text-align: left; color: #31524b; background: #f5f8f7; }
+.history-item button:first-child { flex: 1; }
+.history-item small { display: block; margin-top: 4px; }
+.history-item button:hover, .history-item button[aria-pressed=true] { background: #def2eb; }
+.saved-quote { margin: 12px 0; overflow-wrap: anywhere; }
+.save-chat { display: flex; gap: 8px; align-items: center; }
+.save-chat input { accent-color: #187b64; }
+
+.history-search, .source-bar, .source-panel header, .pdf-tools, .evidence-action {
+  display:flex; align-items:center; gap:8px;
+}
+.history-search input { width:0; flex:1; min-width:0; border:1px solid #cadbd6; border-radius:8px; padding:9px; }
+.saved-question { background:#e4f5ef; padding:14px 18px; border-radius:16px 16px 3px; width:fit-content; max-width:90%; margin:0 0 16px auto; }
+.source-bar,.source-panel header { justify-content:space-between; }
+.evidence-action,.pdf-tools button,.source-panel .icon-control { border:0; background:#eaf6f2; color:#146653; padding:9px; cursor:pointer; border-radius:8px; font-weight:600; }
+.evidence-action:hover,.pdf-tools button:hover { background:#d6eee6; }
+.chat-citations .chat-citation { display:block; overflow-wrap:anywhere; }
+.citation-toggle { display:flex; width:100%; align-items:center; gap:10px; cursor:pointer; border:none; background:none; text-align:left; padding:8px 0; color:inherit; }
+.citation-toggle span { flex:1; min-width:0; }
+.citation-toggle small { display:block; margin-top:4px; }
+.citation-toggle[aria-expanded=true] svg { transform:rotate(180deg); }
+.citation-detail { padding:8px 12px; }
+.citation-detail p { margin:0 0 12px; }
+.source-panel { position:fixed; inset:0; margin:0 0 0 auto; border:none; padding:clamp(14px,3vw,32px); width:min(760px,100vw); max-width:100%; height:100dvh; max-height:100dvh; overflow:auto; color:#203d36; overflow-wrap:anywhere; }
+.source-panel::backdrop { background:#102d2977; }
+.source-panel h2 { margin:6px 0; }
+.source-panel h3 { font-size:14px; margin-top:24px; }
+.source-passage { white-space:pre-wrap; background:#f4f8f7; border-left:3px solid #288975; padding:16px; line-height:1.6; max-height:32vh; overflow:auto; }
+.source-passage mark,.citation-detail mark { background:#ffeba5; color:#362c13; }
+.pdf-tools { flex-wrap:wrap; margin:16px 0; }
+.pdf-tools button:disabled { opacity:.5; cursor:default; }
+.pdf-scroll { overflow:auto; max-height:68vh; background:#dce5e3; }
+.pdf-sheet { position:relative; margin:auto; }
+.pdf-sheet canvas { width:100%; display:block; }
+.pdf-text { position:absolute; inset:0; overflow:clip; line-height:1; letter-spacing:normal; word-spacing:normal; text-align:initial; transform-origin:0 0;
+  --min-font-size:1; --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv:calc(1 / var(--min-font-size)); --scale-round-x:1px; --scale-round-y:1px; }
+.pdf-text :is(span,br) { color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0 0; user-select:text;
+  --font-height:0; font-size:calc(var(--text-scale-factor)*var(--font-height)); --scale-x:1; --rotate:0deg; transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf-text mark { color:transparent; background:rgba(255,200,0,.45); font:inherit; padding:0; }
+.pdf-text .markedContent { display:contents; }
+.chat-progress { padding:16px; background:#f1faf7; color:#146653; overflow:hidden; }
+.chat-progress::after { content:""; display:block; margin-top:10px; height:3px; width:35%; background:#288975; animation:searching 1.4s ease-in-out infinite alternate; }
+@keyframes searching { to { transform:translateX(185%); } }
+@media (prefers-reduced-motion:reduce) { .chat-progress::after { animation:none; } }

@@ -1,0 +1,392 @@
+{
+  "tuning": [
+    {
+      "topics": false,
+      "weight": 1.0,
+      "floor": 0.5,
+      "rerank": false,
+      "screened": 0,
+      "first": 9,
+      "found": 9,
+      "negative_hits": 6
+    },
+    {
+      "topics": false,
+      "weight": 1.0,
+      "floor": 0.5,
+      "rerank": true,
+      "screened": 0,
+      "first": 9,
+      "found": 9,
+      "negative_hits": 6
+    },
+    {
+      "topics": false,
+      "weight": 1.0,
+      "floor": 0.35,
+      "rerank": false,
+      "screened": 0,
+      "first": 19,
+      "found": 19,
+      "negative_hits": 10
+    },
+    {
+      "topics": false,
+      "weight": 1.0,
+      "floor": 0.35,
+      "rerank": true,
+      "screened": 0,
+      "first": 19,
+      "found": 19,
+      "negative_hits": 10
+    },
+    {
+      "topics": false,
+      "weight": 1.0,
+      "floor": 0.6,
+      "rerank": false,
+      "screened": 0,
+      "first": 2,
+      "found": 2,
+      "negative_hits": 2
+    },
+    {
+      "topics": false,
+      "weight": 1.0,
+      "floor": 0.6,
+      "rerank": true,
+      "screened": 0,
+      "first": 2,
+      "found": 2,
+      "negative_hits": 2
+    },
+    {
+      "topics": false,
+      "weight": 0.5,
+      "floor": 0.5,
+      "rerank": false,
+      "screened": 0,
+      "first": 9,
+      "found": 9,
+      "negative_hits": 6
+    },
+    {
+      "topics": false,
+      "weight": 0.5,
+      "floor": 0.5,
+      "rerank": true,
+      "screened": 0,
+      "first": 9,
+      "found": 9,
+      "negative_hits": 6
+    },
+    {
+      "topics": false,
+      "weight": 0.5,
+      "floor": 0.35,
+      "rerank": false,
+      "screened": 0,
+      "first": 19,
+      "found": 19,
+      "negative_hits": 10
+    },
+    {
+      "topics": false,
+      "weight": 0.5,
+      "floor": 0.35,
+      "rerank": true,
+      "screened": 0,
+      "first": 19,
+      "found": 19,
+      "negative_hits": 10
+    },
+    {
+      "topics": false,
+      "weight": 0.5,
+      "floor": 0.6,
+      "rerank": false,
+      "screened": 0,
+      "first": 2,
+      "found": 2,
+      "negative_hits": 2
+    },
+    {
+      "topics": false,
+      "weight": 0.5,
+      "floor": 0.6,
+      "rerank": true,
+      "screened": 0,
+      "first": 2,
+      "found": 2,
+      "negative_hits": 2
+    },
+    {
+      "topics": false,
+      "weight": 2.0,
+      "floor": 0.5,
+      "rerank": false,
+      "screened": 0,
+      "first": 9,
+      "found": 9,
+      "negative_hits": 6
+    },
+    {
+      "topics": false,
+      "weight": 2.0,
+      "floor": 0.5,
+      "rerank": true,
+      "screened": 0,
+      "first": 9,
+      "found": 9,
+      "negative_hits": 6
+    },
+    {
+      "topics": false,
+      "weight": 2.0,
+      "floor": 0.35,
+      "rerank": false,
+      "screened": 0,
+      "first": 19,
+      "found": 19,
+      "negative_hits": 10
+    },
+    {
+      "topics": false,
+      "weight": 2.0,
+      "floor": 0.35,
+      "rerank": true,
+      "screened": 0,
+      "first": 19,
+      "found": 19,
+      "negative_hits": 10
+    },
+    {
+      "topics": false,
+      "weight": 2.0,
+      "floor": 0.6,
+      "rerank": false,
+      "screened": 0,
+      "first": 2,
+      "found": 2,
+      "negative_hits": 2
+    },
+    {
+      "topics": false,
+      "weight": 2.0,
+      "floor": 0.6,
+      "rerank": true,
+      "screened": 0,
+      "first": 2,
+      "found": 2,
+      "negative_hits": 2
+    },
+    {
+      "topics": true,
+      "weight": 1.0,
+      "floor": 0.5,
+      "rerank": false,
+      "screened": 0,
+      "first": 18,
+      "found": 18,
+      "negative_hits": 10
+    },
+    {
+      "topics": true,
+      "weight": 1.0,
+      "floor": 0.5,
+      "rerank": true,
+      "screened": 0,
+      "first": 18,
+      "found": 18,
+      "negative_hits": 10
+    },
+    {
+      "topics": true,
+      "weight": 1.0,
+      "floor": 0.35,
+      "rerank": false,
+      "screened": 0,
+      "first": 21,
+      "found": 21,
+      "negative_hits": 12
+    },
+    {
+      "topics": true,
+      "weight": 1.0,
+      "floor": 0.35,
+      "rerank": true,
+      "screened": 0,
+      "first": 21,
+      "found": 21,
+      "negative_hits": 12
+    },
+    {
+      "topics": true,
+      "weight": 1.0,
+      "floor": 0.6,
+      "rerank": false,
+      "screened": 0,
+      "first": 13,
+      "found": 13,
+      "negative_hits": 8
+    },
+    {
+      "topics": true,
+      "weight": 1.0,
+      "floor": 0.6,
+      "rerank": true,
+      "screened": 0,
+      "first": 13,
+      "found": 13,
+      "negative_hits": 8
+    },
+    {
+      "topics": true,
+      "weight": 0.5,
+      "floor": 0.5,
+      "rerank": false,
+      "screened": 0,
+      "first": 18,
+      "found": 18,
+      "negative_hits": 10
+    },
+    {
+      "topics": true,
+      "weight": 0.5,
+      "floor": 0.5,
+      "rerank": true,
+      "screened": 0,
+      "first": 18,
+      "found": 18,
+      "negative_hits": 10
+    },
+    {
+      "topics": true,
+      "weight": 0.5,
+      "floor": 0.35,
+      "rerank": false,
+      "screened": 0,
+      "first": 21,
+      "found": 21,
+      "negative_hits": 12
+    },
+    {
+      "topics": true,
+      "weight": 0.5,
+      "floor": 0.35,
+      "rerank": true,
+      "screened": 0,
+      "first": 21,
+      "found": 21,
+      "negative_hits": 12
+    },
+    {
+      "topics": true,
+      "weight": 0.5,
+      "floor": 0.6,
+      "rerank": false,
+      "screened": 0,
+      "first": 13,
+      "found": 13,
+      "negative_hits": 8
+    },
+    {
+      "topics": true,
+      "weight": 0.5,
+      "floor": 0.6,
+      "rerank": true,
+      "screened": 0,
+      "first": 13,
+      "found": 13,
+      "negative_hits": 8
+    },
+    {
+      "topics": true,
+      "weight": 2.0,
+      "floor": 0.5,
+      "rerank": false,
+      "screened": 0,
+      "first": 18,
+      "found": 18,
+      "negative_hits": 10
+    },
+    {
+      "topics": true,
+      "weight": 2.0,
+      "floor": 0.5,
+      "rerank": true,
+      "screened": 0,
+      "first": 18,
+      "found": 18,
+      "negative_hits": 10
+    },
+    {
+      "topics": true,
+      "weight": 2.0,
+      "floor": 0.35,
+      "rerank": false,
+      "screened": 0,
+      "first": 21,
+      "found": 21,
+      "negative_hits": 12
+    },
+    {
+      "topics": true,
+      "weight": 2.0,
+      "floor": 0.35,
+      "rerank": true,
+      "screened": 0,
+      "first": 21,
+      "found": 21,
+      "negative_hits": 12
+    },
+    {
+      "topics": true,
+      "weight": 2.0,
+      "floor": 0.6,
+      "rerank": false,
+      "screened": 0,
+      "first": 13,
+      "found": 13,
+      "negative_hits": 8
+    },
+    {
+      "topics": true,
+      "weight": 2.0,
+      "floor": 0.6,
+      "rerank": true,
+      "screened": 0,
+      "first": 13,
+      "found": 13,
+      "negative_hits": 8
+    }
+  ],
+  "baseline": {
+    "topics": false,
+    "weight": 1.0,
+    "floor": 0.5,
+    "rerank": false,
+    "screened": 1,
+    "first": 8,
+    "found": 8,
+    "negative_hits": 5,
+    "direct": 6,
+    "paraphrase": 2,
+    "correct_abstentions": 12,
+    "wrong_answers": 0
+  },
+  "selected": {
+    "topics": true,
+    "weight": 1.0,
+    "floor": 0.35,
+    "rerank": false,
+    "screened": 1,
+    "first": 19,
+    "found": 19,
+    "negative_hits": 12,
+    "direct": 12,
+    "paraphrase": 6,
+    "correct_abstentions": 12,
+    "wrong_answers": 0
+  }
+}

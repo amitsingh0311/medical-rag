@@ -75,7 +75,7 @@ All routes are scoped to the selected active hospital and require explicit knowl
 | `POST /api/v1/chat` | Retrieve and generate grounded answer | Chat permission and authorized KB scope |
 | `GET /api/v1/conversations` | List caller's authorized conversations | Authenticated; tenant and ownership scope |
 | `GET /api/v1/conversations/{conversation_id}` | Read conversation/messages/citations | Conversation access |
-| `DELETE /api/v1/conversations/{conversation_id}` | Delete caller's conversation | Conversation ownership or explicit admin permission |
+| `DELETE /api/v1/conversations/{conversation_id}` | Delete caller's conversation | Owner with chat.use and CSRF |
 | `POST /api/v1/chat/{message_id}/feedback` | Submit categorized feedback | Message access; one policy-defined submission per user/message |
 | `POST /api/v1/evaluations/run` | Start an evaluation run | Evaluation administration permission |
 | `GET /api/v1/evaluations/runs` | List evaluation runs | Evaluation read permission |
@@ -86,7 +86,7 @@ Additional endpoints for KB management, invitations, sessions, audit, and admin 
 
 ## Chat request and response
 
-The current learning endpoint is stateless: it accepts a question, selected knowledge-base IDs, and locale. It does not accept or persist a conversation ID. KB identifiers are untrusted selectors and are checked against server-side membership and grants before query text is sent to the embedding provider. Patient-specific workflow is out of scope.
+Temporary mode is the default. To start a saved conversation include save_history set to true. To continue it, supply the returned conversation_id and the same set of library IDs. Supplying an ID continues saving answered turns. The server ignores history for emergency and blocked requests. KB identifiers are untrusted selectors and are checked against server-side membership and grants before query text is sent to the embedding provider. Patient-specific workflow is out of scope.
 
 ```json
 {
@@ -101,8 +101,13 @@ The response preserves the roadmap contract while making abstention explicit:
 ```json
 {
   "message_id": "uuid",
+  "conversation_id": null,
   "status": "answered",
-  "answer": "The retrieved evidence indicates...",
+  "answer": "The simulation room opens at 08:00 on weekdays.",
+  "claims": [
+    {"chunk_id": "uuid", "quote": "The simulation room opens at 08:00 on weekdays."}
+  ],
+  "limitations": [],
   "citations": [
     {
       "document_id": "uuid",
@@ -127,6 +132,23 @@ The response preserves the roadmap contract while making abstention explicit:
 }
 ```
 
+### Saved conversation endpoints
+
+All calls require an authenticated active membership and hospital context. Reading, listing and chatting require chat.use and knowledge_base.read. Mutations require CSRF. Successful chat and history reads carry Cache-Control no-store.
+
+- POST /api/v1/chat returns a non-null conversation_id only when an answered turn is saved. No thread is created for a blocked, emergency or abstained question. A full thread returns 409. Expanded questions exceeding 4,000 characters return 422.
+- POST /api/v1/conversations/search accepts `{"query":"training"}` with CSRF protection. Supply 1 to 120 characters including at least one non-whitespace character. It returns summary rows for owned, unexpired threads with a matching question and accessible evidence.
+- GET /api/v1/chat/sources/{chunk_id} requires chat.use, knowledge_base.read and document.read. It returns document_id, version_number, page_number, text and pdf. Unavailable or blocked sources return 404. Both preview and search use no-store.
+- GET /api/v1/documents/{document_id}/versions/{version_number}/content serves the original bytes with a separate authorization check. Only the current approved, effective, unexpired version of a ready document in an active granted library is eligible.
+- GET /api/v1/conversations returns an array of id, updated_at, expires_at and count, newest first. It excludes questions, answers and titles so a thread whose source grant was revoked can still be located for deletion.
+- GET /api/v1/conversations/{id} adds knowledge_base_ids and ordered turns. Each turn contains message_id, question, claims and citations. Source text is reconstructed and verified at read time. The entire conversation is unavailable if any source fails revalidation.
+- DELETE /api/v1/conversations/{id} permanently deletes the caller's own thread and returns 204. Deletion does not depend on retaining access to the original libraries.
+- Unknown, inaccessible or expired conversation reads and continuation requests return the same 404. The same response applies to a different library selection. No administrator override exists.
+
+Locale accepts a two- or three-letter language with up to two hyphenated alphabetic components of 2 to 8 letters each, such as en-IN. Arbitrary text fails request validation. Detected emergencies use the emergency status and bypass external calls. A safety rejection of already indexed evidence returns abstained after query embedding, before generation. A flagged ingestion job ends with safe_error_code content_safety_blocked.
+
+For answered turns, claims are ordered excerpts from the exact packed passages. Join each claim to citations by chunk_id. Multiple claims can share one source. The answer field contains the same quotes separated by blank lines. Conflict or failed verification returns abstained with a server-generated limitation. Abstained and emergency turns have empty claims and citations.
+
 `status` is one of `answered`, `abstained`, or `emergency`; citations are resolved server-side from authorized retrieved chunks. The current chat path is restricted to development/test and public or synthetic content because questions and retrieved passages are sent to the configured external model. No raw prompt, hidden reasoning, private storage URL, or provider credential is returned. The current screening rules are not clinically validated.
 
 ## Validation and operational behavior
@@ -136,3 +158,22 @@ The response preserves the roadmap contract while making abstention explicit:
 - Use safe non-enumerating responses for login/reset and avoid revealing cross-tenant resource existence.
 - Streaming is a later chat UX capability; if introduced, preserve authorization, cancellation, structured terminal status, and citation validation before finalization.
 - API contracts are versioned and documented; breaking changes require an explicit versioning/migration decision.
+
+## Answer feedback
+
+All routes below use /api/v1, the authenticated session, X-Hospital-ID and no-store responses. POST and PATCH require the CSRF header.
+
+- POST /feedback takes token, category and optional comment (500 characters). Use feedback_token from the chat result or saved turn. Categories are helpful, not_helpful, incorrect, missing, citation, outdated, irrelevant and other. Requires chat.use and knowledge_base.read. Returns 204 on success, 404 for invalid receipts or 409 for duplicates.
+- GET /feedback?offset=0 returns up to 100 items plus hospital-wide weekly category, outcome and state totals. Requires feedback.review.
+- PATCH /feedback/{message_id} takes a resolution and an optional test_case with question, expected_status and expected_quote. Requires feedback.review and a different reviewer. Returns 204 on success or 409 for a conflicting review.
+- GET /feedback/cases returns approved reviewer-authored examples only. Requires feedback.review. See the [review guide](FEEDBACK_AND_CONTINUOUS_IMPROVEMENT.md).
+
+## Hospital operations
+
+GET /api/v1/operations requires a current hospital session and hospital.settings.manage. The response uses private, no-store. It returns request and chat counts, latency distributions, stage timings, provider usage with reporting counts, cache results, recent generated trace IDs, database and Redis probe timings and 24-hour job and audit summaries. Unreported usage is null. Successful reads create operations.read audit entries. See the [monitoring guide](MONITORING_AND_OBSERVABILITY.md).
+
+## Response privacy
+
+The API defaults to no-store responses, nosniff content handling and no-referrer. Client-supplied X-Request-ID values must be canonical UUIDv4 strings to be retained. The API generates a replacement for other values before logging or auditing. X-Trace-ID is generated independently by the server. Both headers are exposed to configured CORS origins. Do not place personal information in request identifiers.
+
+The operations response includes savings.calls, savings.tokens, savings.cost, savings.token_reports and savings.cost_reports. These are estimated avoided adapter calls and historical usage totals with coverage counts. Missing prices or token totals are null when no reused call reported them. See [cost accounting](REDIS_AND_COST_OPTIMIZATION.md).

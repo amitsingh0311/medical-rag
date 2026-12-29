@@ -7,13 +7,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ChatRequest(BaseModel):
-    """A question and explicit knowledge-base selectors for one stateless turn."""
+    """One question with explicit library selectors and optional saved context."""
 
     model_config = ConfigDict(extra="forbid")
 
+    save_history: bool = False
+    conversation_id: UUID | None = None
     question: str = Field(min_length=1, max_length=4000)
     knowledge_base_ids: list[UUID] = Field(min_length=1, max_length=10)
-    locale: str = Field(default="en", min_length=2, max_length=20)
+    locale: str = Field(
+        default="en", min_length=2, max_length=20, pattern=r"^[a-zA-Z]{2,3}(-[A-Za-z]{2,8}){0,2}$"
+    )
 
     @field_validator("question")
     @classmethod
@@ -29,6 +33,14 @@ class ChatRequest(BaseModel):
         if len(set(value)) != len(value):
             raise ValueError("Knowledge-base selectors must be unique")
         return value
+
+
+class ChatClaim(BaseModel):
+    """One source quotation bound to one selected evidence passage."""
+
+    model_config = ConfigDict(extra="forbid")
+    quote: str = Field(min_length=1, max_length=1500)
+    chunk_id: UUID
 
 
 class ChatCitation(BaseModel):
@@ -62,9 +74,12 @@ class ChatMetadata(BaseModel):
 class ChatResponse(BaseModel):
     """Grounded answer, abstention, or emergency notice."""
 
+    feedback_token: str | None = None
+    conversation_id: UUID | None = None
     message_id: UUID
     status: Literal["answered", "abstained", "emergency"]
     answer: str
+    claims: list[ChatClaim] = Field(default_factory=list, max_length=8)
     citations: list[ChatCitation] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     safety: ChatSafety

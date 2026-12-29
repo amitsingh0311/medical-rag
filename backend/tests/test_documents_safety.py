@@ -89,6 +89,13 @@ def test_private_storage_uses_opaque_scoped_keys_and_rejects_traversal(tmp_path)
     ("response", "error"),
     [
         (b"stream: OK\n", None),
+        (b"stream: OK\0", None),
+        (b"stream: test FOUND\0", MalwareDetected),
+        (b"stream: OK", ScannerUnavailable),
+        (b"stream: scanner ERROR\0", ScannerUnavailable),
+        (b"invalid OK\0", ScannerUnavailable),
+        (b"stream: OK\0stream: OK\0", ScannerUnavailable),
+        (b"x" * 4100 + b"\0", ScannerUnavailable),
         (b"stream: malware FOUND\n", MalwareDetected),
         (b"unexpected\n", ScannerUnavailable),
     ],
@@ -158,3 +165,15 @@ def test_s3_storage_uses_encryption_and_opaque_keys() -> None:
     assert all(call[1]["Key"] == key for call in client.calls)
     with pytest.raises(ValueError, match="Invalid object key"):
         storage.read("../../untrusted")
+
+
+def test_clean_upload_with_real_clamav() -> None:
+    import asyncio
+    import os
+
+    port = os.getenv("MEDICAL_RAG_TEST_CLAMAV_PORT")
+    if not port:
+        pytest.skip("Requires an isolated local ClamAV scanner")
+    scanner = ClamAvScanner("127.0.0.1", int(port))
+    upload = validate_upload("public-training.txt", b"Synthetic training reference.", 1024)
+    asyncio.run(scan_upload(upload.content, scanner, allow_unscanned=False))
