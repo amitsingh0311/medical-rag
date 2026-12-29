@@ -4,7 +4,6 @@ import base64
 import hashlib
 import hmac
 import json
-import secrets
 import time
 from typing import Literal
 from uuid import UUID
@@ -17,8 +16,6 @@ from app.core.config import Settings
 from app.rag.generation import SYSTEM_PROMPT
 from app.rag.safety import QuestionClass, blocked_reference, classify_question
 from app.rag.schemas import ChatResponse
-
-_development_key = secrets.token_bytes(32)
 
 
 class Receipt(BaseModel):
@@ -34,11 +31,7 @@ class Receipt(BaseModel):
 
 def signature(payload: str, settings: Settings) -> str:
     secret = settings.auth_token_secret.get_secret_value()
-    key = (
-        _development_key
-        if secret == "development-only-change-before-deployment"
-        else secret.encode()
-    )
+    key = secret.encode()
     return hmac.digest(
         key,
         b"feedback-v1:" + payload.encode(),

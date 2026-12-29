@@ -94,11 +94,14 @@ In this workspace Playwright's Chromium download returned `EACCES`, and its defa
 
 ## Run the backend
 
-With Docker Desktop running, copy `.env.example` to `.env`, then from the repository root:
+For a fresh database, run these commands from the repository root with Docker Desktop running. The initializer creates an ignored .env with separate random credentials and refuses to overwrite existing files. Install the [local model files](docs/ANSWER_RELIABILITY.md) before starting the services.
 
 ```powershell
+python backend/scripts/init_local_env.py
 docker compose up --build -d
 ```
+
+For an existing database volume, preserve .env and the volume. POSTGRES_PASSWORD must match the migration role password already stored in PostgreSQL. APP_DATABASE_PASSWORD must match the application role. Changing environment variables alone does not rotate existing database passwords. Update both connection URLs or use the variable references in .env.example. Use an independent random AUTH_TOKEN_SECRET. Never commit .env.
 
 Local PostgreSQL maps to host port `55432`, Redis to `16379`, and Mailpit to `8025`. Bootstrap the first platform administrator after the backend is healthy:
 

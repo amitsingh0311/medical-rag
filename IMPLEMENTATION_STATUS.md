@@ -8,6 +8,11 @@
 - Original visitor policy regression improved from 6/8 to 8/8 with freshly generated vectors. Old documents were not reindexed. The API and worker both use local QA mode and retain 0.50 for ordinary retrieval.
 - 222 backend tests passed with disposable PostgreSQL and Redis. One isolated ClamAV test skipped. Ruff checks passed. All five Compose services healthy. No OpenRouter inference.
 
+## Local credential hardening
+
+- Fresh installs use the [environment initializer](backend/scripts/init_local_env.py) and blank template fields. Compose rejects missing credentials. Existing installations need matching credentials for both PostgreSQL roles. See [setup](README.md#run-the-backend).
+- Verified both role rotations, invalidation of the old signing key, and session revocation on the development stack. The offline backend suite passed 225 tests with the isolated scanner check skipped.
+
 ## Phase 17, local QA enabled in this workspace. OpenRouter generation remains unverified.
 
 - [Answer reliability](docs/ANSWER_RELIABILITY.md) documents server-side statement mapping, safe diagnostics and the optional local extractive reader. The free endpoint returned HTTP 400 without confirmed usage. Live requests stopped after one attempt.

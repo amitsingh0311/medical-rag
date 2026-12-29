@@ -12,7 +12,7 @@ services:
     environment:
       POSTGRES_DB: medical_rag
       POSTGRES_USER: medical_rag
-      POSTGRES_PASSWORD: local_dev_only
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
@@ -48,11 +48,11 @@ services:
       APP_HOST: 0.0.0.0
       APP_PORT: ${APP_PORT:-8000}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:-local_app_only}@postgres:5432/medical_rag
-      MIGRATION_DATABASE_URL: postgresql+asyncpg://medical_rag:local_dev_only@postgres:5432/medical_rag
+      DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env}@postgres:5432/medical_rag
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://medical_rag:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/medical_rag
       REDIS_URL: redis://redis:6379/0
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-["http://localhost:5173"]}
-      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-development-only-change-before-deployment}
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:?Set AUTH_TOKEN_SECRET in .env}
       AUTH_ACCESS_TOKEN_MINUTES: ${AUTH_ACCESS_TOKEN_MINUTES:-10}
       AUTH_REFRESH_TOKEN_DAYS: ${AUTH_REFRESH_TOKEN_DAYS:-14}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
@@ -135,7 +135,7 @@ services:
       RAG_ANSWER_MODE: ${RAG_ANSWER_MODE:-openrouter}
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:-local_app_only}@postgres:5432/medical_rag
+      DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env}@postgres:5432/medical_rag
       PRIVATE_OBJECT_STORAGE_DIR: /var/lib/medical-rag/private-objects
       MAX_DOCUMENT_UPLOAD_BYTES: ${MAX_DOCUMENT_UPLOAD_BYTES:-52428800}
       ALLOW_UNSCANNED_UPLOADS: ${ALLOW_UNSCANNED_UPLOADS:-false}
@@ -166,7 +166,7 @@ services:
       dockerfile: Dockerfile
       target: test
     environment:
-      MEDICAL_RAG_TEST_DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:-local_app_only}@postgres:5432/medical_rag
+      MEDICAL_RAG_TEST_DATABASE_URL: postgresql+asyncpg://medical_rag_app:${APP_DATABASE_PASSWORD:?Set APP_DATABASE_PASSWORD in .env}@postgres:5432/medical_rag
     depends_on:
       backend:
         condition: service_healthy

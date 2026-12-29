@@ -1,5 +1,6 @@
 """Validated application settings loaded from environment variables."""
 
+import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -10,6 +11,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.minilm import LOCAL_MODEL, REVISION
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+
+
+_EPHEMERAL_SECRET = SecretStr(secrets.token_hex(32))
 
 
 class Settings(BaseSettings):
@@ -31,7 +35,7 @@ class Settings(BaseSettings):
     migration_database_url: SecretStr | None = None
     redis_url: SecretStr | None = None
     cors_allowed_origins: list[str] = Field(default_factory=list)
-    auth_token_secret: SecretStr = SecretStr("development-only-change-before-deployment")
+    auth_token_secret: SecretStr = _EPHEMERAL_SECRET
     auth_access_token_minutes: int = Field(default=10, ge=5, le=30)
     auth_refresh_token_days: int = Field(default=14, ge=1, le=30)
     auth_cookie_secure: bool = False
@@ -169,12 +173,11 @@ class Settings(BaseSettings):
             self.openrouter_api_key,
         ):
             raise ValueError("Cache signing requires a separate secret")
+        if self.auth_token_secret.get_secret_value().startswith("development-only-"):
+            raise ValueError("Replace the old development signing secret")
         if self.app_env in {"staging", "production"}:
             token_secret = self.auth_token_secret.get_secret_value()
-            if (
-                token_secret == "development-only-change-before-deployment"
-                or len(token_secret) < 32
-            ):
+            if self.auth_token_secret == _EPHEMERAL_SECRET or len(token_secret) < 32:
                 raise ValueError("AUTH_TOKEN_SECRET must be set outside development and test")
             if not self.auth_cookie_secure:
                 raise ValueError("AUTH_COOKIE_SECURE must be enabled outside development and test")
